@@ -7,7 +7,8 @@
 """
 from . import Cases
 from . import Components
-from . import Placeholders
+from .input_spec import data_generators, test_info
+from .input_spec.definition import node_definition
 
 from ravenframework.utils.InputData import Quantity
 
@@ -136,9 +137,10 @@ def print_input_definition():
   print("}")
   # deal with DataGenerators
   print("DataGenerators{ MinOccurs=1 InputTmpl=element")
-  for obj in [Placeholders.CSV(loc="~"),Placeholders.ARMA(loc="~"), Placeholders.Function(loc="~"), Placeholders.ROM(loc="~")]:
-    emitDefinition(obj.get_input_specs(), level=1, occurs=None)
+  for spec in [data_generators.CSV, data_generators.ARMA, data_generators.FUNCTION, data_generators.ROM]:
+    print(node_definition(spec, level=1), end='')
   print("}")
+  print(node_definition(test_info.TEST_INFO, level=0, occurs=('0', '1')), end='')
   # Ensure value nodes cannot exist at the root of the document
   print(indent(0),"value(UNKNOWN){}")
   print("%-END-SON-DEFINITION-%")

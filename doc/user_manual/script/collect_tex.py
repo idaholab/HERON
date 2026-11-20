@@ -13,6 +13,9 @@ src_path = os.path.abspath(os.path.join(build_path, '..', 'src'))
 
 sys.path.append(heron_path)
 from HERON.src import Cases, Components, Placeholders
+from HERON.src.input_spec import Node
+from HERON.src.input_spec.latex import node_latex
+from HERON.src.input_spec import test_info
 from HERON.src.ValuedParams import distributions
 from HERON.src.ValuedParams.RandomVariable import MANUAL_LABEL as uncertainty_label
 
@@ -22,7 +25,7 @@ specs_to_load = {'Cases': ['Case'],
 }
 
 # sections written by their own functions below, in the order they appear after specs_to_load
-extra_sections = ['Uncertainty']
+extra_sections = ['Uncertainty', 'TestInfo']
 
 # Introductory sections from the .tex file #####
 
@@ -56,7 +59,11 @@ def create(module, contents):
   to_write += '\n' * 2
   mod = getattr(sys.modules[__name__], module)
   for entry in contents:
-    tex = getattr(mod, entry).get_input_specs()().generateLatex()
+    spec = getattr(mod, entry).get_input_specs()
+    if isinstance(spec, Node):
+      tex = node_latex(spec)
+    else:
+      tex = spec().generateLatex() # RAVEN InputData spec, for inputs not yet declared in HERON
     to_write += tex + '\n' * 2
   with open(os.path.join(build_path, out_name), 'w') as f:
     f.writelines(to_write)
@@ -79,7 +86,19 @@ def create_uncertainty():
   with open(os.path.join(build_path, 'Uncertainty.tex'), 'w') as f:
     f.writelines(to_write)
 
+def create_test_info():
+  """
+    Creates the .tex file for the <TestInfo> section
+    @ In, None
+    @ Out, None
+  """
+  to_write = '\\section{TestInfo}\n'
+  to_write += node_latex(test_info.TEST_INFO) + '\n' * 2
+  with open(os.path.join(build_path, 'TestInfo.tex'), 'w') as f:
+    f.writelines(to_write)
+
 ###create the tex files using the members in the list_of_files
 for module_name, objects_list in specs_to_load.items():
   create(module_name, objects_list)
 create_uncertainty()
+create_test_info()

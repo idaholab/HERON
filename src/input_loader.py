@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 from . import Cases
 from . import Components
 from . import Placeholders
+from .input_spec import test_info
 
 
 def load(name):
@@ -72,6 +73,11 @@ def parse(xml, loc, messageHandler):
       raise IOError(f'Unrecognized DataGenerator: {sub_xml.tag}')
     new.read_input(sub_xml)
     sources.append(new)
+
+  # test description; checked only, HERON does not use its values
+  test_info_node = xml.find('TestInfo')
+  if test_info_node is not None:
+    test_info.TEST_INFO.parse(test_info_node)
 
   # Check for duplicated variable names in the sources
   source_var_names = {source.name: source.get_variable() or [] for source in sources}

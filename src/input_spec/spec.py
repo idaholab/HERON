@@ -10,13 +10,22 @@
 """
 import xml.etree.ElementTree as ET
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from .value_types import ValueType, STRING
 
 # RAVEN InputData's text for undocumented nodes and attributes; kept so the manual reads the same
 NO_DESCRIPTION = '-- no description yet --'
+# RAVEN InputData's marker for "no default"; defaults are only documented, never filled in when parsing
+NO_DEFAULT = 'no-default'
+# allowed occurrences of a child node, as (minimum, maximum), with None for no maximum; these are the
+# four RAVEN InputData.Quantity values
+ZERO_TO_INFINITY: tuple[int, int | None] = (0, None)
+ZERO_TO_ONE: tuple[int, int | None] = (0, 1)
+ONE: tuple[int, int | None] = (1, 1)
+ONE_TO_INFINITY: tuple[int, int | None] = (1, None)
+_OCCURRENCES = (ZERO_TO_INFINITY, ZERO_TO_ONE, ONE, ONE_TO_INFINITY)
 
 @dataclass(frozen=True)
 class Attr:
@@ -27,6 +36,16 @@ class Attr:
   value_type: ValueType = STRING
   required: bool = False
   descr: str = NO_DESCRIPTION
+  default: object = NO_DEFAULT # shown in the user manual only; not filled in when parsing
+
+  def __post_init__(self) -> None:
+    """
+      Checks that a required attribute has no default, as RAVEN InputData does
+      @ In, None
+      @ Out, None
+    """
+    if self.required and self.default != NO_DEFAULT:
+      raise ValueError(f'Attribute "{self.name}" is required, so it cannot have a default')
 
 @dataclass(frozen=True, eq=False)
 class Node:
@@ -34,6 +53,9 @@ class Node:
     Declaration of an XML element: its text, attributes, and allowed child elements. Children of a
     strict node must be declared; a non-strict node keeps undeclared children, unparsed, in
     ParsedNode.additionalInput and ignores undeclared attributes.
+
+    The fields after "strict" only change the documentation, as in RAVEN InputData: defaults are not
+    filled in, and neither the order of children nor how often each occurs is checked when parsing.
   """
   name: str
   descr: str = NO_DESCRIPTION
@@ -41,6 +63,16 @@ class Node:
   attrs: Sequence[Attr] = ()         # stored as a tuple
   children: Sequence['Node'] = ()    # stored as a tuple
   strict: bool = True
+  default: object = NO_DEFAULT       # default of the element text, shown in the user manual
+  # True if the children are documented as having to appear in the declared order; the input
+  # definition then gives how often each child may occur (see "occurs")
+  ordered: bool = False
+  # how often this node may occur in a parent with ordered children, as (minimum, maximum or None)
+  occurs: tuple[int, int | None] = ZERO_TO_INFINITY
+  # if not None, the user manual documents this node in its own section, so where the node is allowed
+  # the manual gives only its description followed by this text (e.g. a reference to that section),
+  # without its attributes and children. The input definition still lists everything.
+  manual_ref: str | None = None
 
   def __post_init__(self) -> None:
     """
@@ -50,6 +82,8 @@ class Node:
     """
     object.__setattr__(self, 'attrs', tuple(self.attrs))
     object.__setattr__(self, 'children', tuple(self.children))
+    if self.occurs not in _OCCURRENCES:
+      raise ValueError(f'Node "{self.name}" occurrences {self.occurs} are not one of {_OCCURRENCES}')
     for kind, items in (('attribute', self.attrs), ('child node', self.children)):
       names = [item.name for item in items]
       duplicates = sorted({n for n in names if names.count(n) > 1})
@@ -63,6 +97,26 @@ class Node:
       @ Out, child, Node or None, declaration of the child, or None if not declared
     """
     return next((c for c in self.children if c.name == name), None)
+
+  def with_attrs(self, *attrs: Attr, **changes: Any) -> 'Node':
+    """
+      Copies this declaration with more attributes, after the existing ones, for extending a shared
+      declaration in one place it is used
+      @ In, attrs, tuple(Attr), attributes to add
+      @ In, changes, dict, other fields to change in the copy (e.g. descr)
+      @ Out, node, Node, the copy
+    """
+    return replace(self, attrs=tuple(self.attrs) + attrs, **changes)
+
+  def with_children(self, *children: 'Node', **changes: Any) -> 'Node':
+    """
+      Copies this declaration with more child nodes, after the existing ones, for extending a shared
+      declaration in one place it is used
+      @ In, children, tuple(Node), children to add
+      @ In, changes, dict, other fields to change in the copy (e.g. descr)
+      @ Out, node, Node, the copy
+    """
+    return replace(self, children=tuple(self.children) + children, **changes)
 
   def parse(self, xml: ET.Element) -> 'ParsedNode':
     """
@@ -118,6 +172,16 @@ class ParsedNode:
       @ Out, subs, list(ParsedNode), children with that tag, in XML order
     """
     return [s for s in self.subparts if s.name == name]
+
+  def popSub(self, name: str) -> None:
+    """
+      Does nothing. RAVEN's popSub removes a child from the declaration (the spec class), not from the
+      parsed values, so it changes only later parses made with that same class. HERON code calls it on
+      parsed nodes after parsing (Economics.CashFlow.set_reference_price). Declarations here are
+      immutable and shared, so nothing is removed; code that relied on the removal must not use this.
+      @ In, name, str, tag of the child declaration RAVEN would remove
+      @ Out, None
+    """
 
 def _parse(spec: Node, xml: ET.Element, path: list[str], errors: list[str]) -> ParsedNode:
   """

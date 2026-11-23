@@ -7,7 +7,7 @@
 import re
 import textwrap
 
-from .spec import Node
+from .spec import Node, NO_DEFAULT
 
 def indent(depth: int, extra: int = 0) -> str:
   """
@@ -43,6 +43,9 @@ def node_latex(node: Node, depth: int = 0) -> str:
     @ In, depth, int, optional, nesting depth; 0 starts a subsection, deeper nodes are list items
     @ Out, tex, str, LaTeX
   """
+  if depth > 0 and node.manual_ref is not None:
+    # documented in its own section: only the description and the reference to that section
+    return f'{indent(depth)}\\item \\xmlNode{{{node.name}}}:\n' + wrap_text(f'{node.descr} {node.manual_ref}', indent(depth, 1)) + '\n'
   descr = wrap_text(node.descr, indent(depth, 1))
   if depth == 0:
     tex = f'\n\n\\subsection{{{node.name}}}\n{descr}\n'
@@ -51,6 +54,9 @@ def node_latex(node: Node, depth: int = 0) -> str:
     if node.content is not None:
       tex += f' \\xmlDesc{{{node.content.latex}}}, '
     tex += f'\n{descr}'
+    if node.default != NO_DEFAULT:
+      # RAVEN indents the default by two spaces at every depth
+      tex += f'\n  \\default{{{node.default}}}'
   tex += '\n' + _attrs_latex(node, depth + 1)
   if node.children:
     tex += f'\n{indent(depth, 1)}The \\xmlNode{{{node.name}}} node recognizes the following subnodes:'
@@ -78,5 +84,7 @@ def _attrs_latex(node: Node, depth: int) -> str:
     descr = wrap_text(attr.descr, indent(depth, 3))
     tex += (f'\n{indent(depth, 1)}  \\item \\xmlAttr{{{escape_underscores(attr.name)}}}: '
             f'\\xmlDesc{{{attr.value_type.latex}, {required}}}, \n{descr}')
+    if attr.default != NO_DEFAULT:
+      tex += f' \\default{{{attr.default}}}'
   tex += f'\n{indent(depth)}\\end{{itemize}}\n'
   return tex

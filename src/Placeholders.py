@@ -15,7 +15,6 @@ import HERON.src._utils as hutils
 from HERON.src.base import Base
 
 from HERON.src.input_spec import data_generators
-from ravenframework.ROMExternal import ROMLoader
 
 
 class Placeholder(Base):
@@ -390,7 +389,9 @@ class ROM(Placeholder):
       @ Out, None
     """
     super().read_input(xml)
-
+    # imported here so this module can be imported without RAVEN; only loading a ROM needs it
+    hutils.ensure_raven_on_path(required=True)
+    from ravenframework.ROMExternal import ROMLoader
     self._runner = ROMLoader(self._target_file)
     # TODO is this serializable? or get/set state for this?
 

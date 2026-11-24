@@ -1,0 +1,6 @@
+[Tests]
+  [./data_generators]
+    type = Unittest
+    input = 'test_data_generators.py'
+  [../]
+[]

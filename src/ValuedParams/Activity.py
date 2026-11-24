@@ -7,7 +7,8 @@
   a wide variety of different sources.
 """
 from .ValuedParam import ValuedParam
-from ravenframework.utils import InputData, InputTypes
+from HERON.src.input_spec.raven_compat import to_raven
+from HERON.src.input_spec.valued_params import ACTIVITY
 
 # class for values based on dispatch activity
 class Activity(ValuedParam):
@@ -22,16 +23,7 @@ class Activity(ValuedParam):
       @ In, None
       @ Out, spec, InputData, value-based spec
     """
-    spec = InputData.parameterInputFactory('activity', contentType=InputTypes.StringType,
-        descr=r"""indicates that this value will be taken from the dispatched activity of this component.
-              The value of this node should be the name of a resource that this component
-              either produces or consumes. Note the sign of the activity by default will be negative
-              for consumed resources and positive for produced resources.""")
-    spec.addParam('tracking', param_type=InputTypes.StringType, required=False,
-        descr=r"""Some kinds of components have multiple tracking variables. This attribute specifies
-               which tracking variable is desired. Options are only "production" for Production and Demand
-               units, and [level, charge, discharge] for Storage units. Default is the first entry listed.""")
-    return spec
+    return to_raven(ACTIVITY)
 
   def __init__(self):
     """

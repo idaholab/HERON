@@ -103,6 +103,8 @@ through RAVEN's test harness:
 <raven>/run_tests --plugins --re=HERON/tests/integration_tests/workflows/storage
 ```
 
+Use the `-j` flag to run the tests suite with N parallel jobs.
+
 - Integration tests are defined by `tests` spec files (HIT format) using the
   `HeronIntegration` tester (`src/Testers/`) and compare outputs to `gold/`.
 - Each test input XML has a `<TestInfo>` block (`name`, `author`, `created`

@@ -6,7 +6,8 @@
   so end up being constants in the "inner" workflow.
 """
 from .ValuedParam import ValuedParam
-from ravenframework.utils import InputData, InputTypes
+from HERON.src.input_spec.raven_compat import to_raven
+from HERON.src.input_spec.valued_params import PARAMETRIC, FIXED_VALUE, OPT_BOUNDS, SWEEP_VALUES
 
 # class for custom dynamically-evaluated quantities
 class Parametric(ValuedParam):
@@ -22,12 +23,7 @@ class Parametric(ValuedParam):
       @ In, None
       @ Out, spec, InputData, value-based spec
     """
-    spec = InputData.parameterInputFactory('Parametric', contentType=InputTypes.StringType,
-        descr=r"""indicates this value should be parametrized (or fixed) in the outer run,
-        but functionally act as a constant in the inner workflow.""")
-    spec.addParam('debug_value', param_type=InputTypes.FloatType, required=False,
-        descr=r"""provides a value to use for this entry when in Case mode has "debug" enabled.""")
-    return spec
+    return to_raven(PARAMETRIC)
 
   def __init__(self):
     """
@@ -101,12 +97,7 @@ class FixedValue(Parametric):
       @ In, None
       @ Out, spec, InputData, value-based spec
     """
-    spec = super().get_input_specs()
-    spec.name = 'fixed_value'
-    spec.contentType = InputTypes.FloatType
-    spec.description = r"""indicates this value should be fixed in the outer run,
-                       and act as a constant in the inner workflow."""
-    return spec
+    return to_raven(FIXED_VALUE)
 
 class OptBounds(Parametric):
   """ For inputs that are optimized between lower, upper bounds. """
@@ -117,12 +108,7 @@ class OptBounds(Parametric):
       @ In, None
       @ Out, spec, InputData, value-based spec
     """
-    spec = super().get_input_specs()
-    spec.name = 'opt_bounds'
-    spec.contentType = InputTypes.FloatListType
-    spec.description = r"""indicates this value should be optimized in the outer run,
-        while acting as a constant in the inner workflow."""
-    return spec
+    return to_raven(OPT_BOUNDS)
 
 class SweepValues(Parametric):
   """ For inputs that are parametrically evaluated at several points. """
@@ -133,9 +119,4 @@ class SweepValues(Parametric):
       @ In, None
       @ Out, spec, InputData, value-based spec
     """
-    spec = super().get_input_specs()
-    spec.name = 'sweep_values'
-    spec.contentType = InputTypes.FloatListType
-    spec.description = r"""indicates this value should be parametrically swept in the outer run,
-        while acting as a constant in the inner workflow."""
-    return spec
+    return to_raven(SWEEP_VALUES)

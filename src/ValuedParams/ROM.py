@@ -8,7 +8,8 @@
 """
 import numpy as np
 from .ValuedParam import ValuedParam
-from ravenframework.utils import InputData, InputTypes
+from HERON.src.input_spec.raven_compat import to_raven
+from HERON.src.input_spec.valued_params import ROM as ROM_SPEC
 
 
 class ROM(ValuedParam):
@@ -24,24 +25,7 @@ class ROM(ValuedParam):
       @ In, None
       @ Out, spec, InputData, value-based spec
     """
-    # this VP needs sub-VPs for sources of inputs to the ROM
-    from .Factory import factory as vp_factory
-    spec = InputData.parameterInputFactory('ROM', contentType=InputTypes.StringType,
-        descr=r"""indicates that this value will be taken from a RAVEN-trained ROM.""")
-    # which ROM is it?
-    spec.addParam('rom', param_type=InputTypes.StringType, required=True,
-        descr=r"""indicates which DataGenerator ROM should be used for this value.""")
-    # which variable(s?) to take from ROM
-    spec.addParam('variable', param_type=InputTypes.StringType, required=True,
-        descr=r"""indicates the variable output of the ROM from which this value should be taken.""")
-    # inputs to the ROM
-    descr = r"""designates the source of one of the inputs to the ROM."""
-    allowed = ['fixed_value', 'sweep_values', 'opt_bounds', 'variable', 'ARMA', 'Function']
-    inp = vp_factory.make_input_specs('input', descr=descr, allowed=allowed)
-    descr = r"""name of the variable to pass into the ROM evaluation. Determined by the ROM training."""
-    inp.addParam('name', required=True, descr=descr)
-    spec.addSub(inp)
-    return spec
+    return to_raven(ROM_SPEC)
 
   def __init__(self):
     """

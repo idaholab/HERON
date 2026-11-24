@@ -7,28 +7,9 @@
   a wide variety of different sources.
 """
 from .ValuedParam import ValuedParam
-from . import distributions
-from ravenframework.utils import InputData, InputTypes
+from HERON.src.input_spec.distributions import UNCERTAINTY, MANUAL_LABEL # MANUAL_LABEL used by the manual
+from HERON.src.input_spec.raven_compat import to_raven
 from HERON.src.xml_utils import new_node
-
-# label of the user manual section that documents <uncertainty> and its distributions
-MANUAL_LABEL = 'sec:uncertainty'
-
-_DESCR = r"""indicates that this value is a random variable whose value is sampled from a
-    distribution which needs to be provided by the user. A subnode must be provided
-    which matches one of the supported distributions."""
-
-def _generate_latex_reference(recDepth=0, sectionLevel=1):
-  """
-    Generates the user manual entry for the <uncertainty> node as a reference to its own section.
-    Replaces InputData's generateLatex on the <uncertainty> spec, so the arguments match it.
-    @ In, recDepth, int, optional, recursion depth (indentation level) of this node
-    @ In, sectionLevel, int, optional, unused; kept to match InputData's generateLatex
-    @ Out, msg, str, LaTeX for this node
-  """
-  descr = f'{_DESCR} See Section~\\ref{{{MANUAL_LABEL}}} for the supported distributions.'
-  return (InputData.doDent(recDepth) + '\\item \\xmlNode{uncertainty}:\n' +
-          InputData.wrapText(descr, indent=InputData.doDent(recDepth, 1)) + '\n')
 
 # TODO: this is temporary until it becomes a part of the ValuedParam registry
 CF_TARGET_MAP = {
@@ -53,13 +34,8 @@ class RandomVariable(ValuedParam):
       @ In, None
       @ Out, spec, InputData, value-based spec
     """
-    spec = InputData.parameterInputFactory('uncertainty', contentType=InputTypes.StringType, descr=_DESCR)
-    for dist in distributions.SUPPORTED:
-      spec.addSub(distributions.make_spec(dist))
-    # The supported distributions are documented once in their own manual section, so each place
-    # <uncertainty> is allowed refers there instead of repeating them.
-    spec.generateLatex = staticmethod(_generate_latex_reference)
-    return spec
+    # declared in input_spec.distributions; the manual entry refers to the section on distributions
+    return to_raven(UNCERTAINTY)
 
   def __init__(self):
     """
@@ -148,7 +124,7 @@ class RandomVariable(ValuedParam):
     """
       Returns XML node from user.
       TODO: This should be moved to RAVEN in the near future.
-      @ In, input_spec, InputData, value-based spec
+      @ In, input_spec, InputData or ParsedNode, parsed node from the user input
       @ In, rec_depth, int, how many levels deep are we in recursive calls
       @ Out, xml, XML node
     """
@@ -159,7 +135,8 @@ class RandomVariable(ValuedParam):
       xml.text = str(input_spec.value)
     if input_spec.subparts:
       for sub in input_spec.subparts:
-        if isinstance(sub, InputData.ParameterInput):
+        # any parsed node (RAVEN's ParameterInput or HERON's ParsedNode) has subparts
+        if hasattr(sub, 'subparts'):
           sub_node = self.convert_spec_to_xml(sub, rec_depth+1)
           xml.append(sub_node)
     return xml

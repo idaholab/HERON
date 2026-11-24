@@ -5,7 +5,8 @@
   Custom user-defined dynamically-evaluated quantities
 """
 from .ValuedParam import ValuedParam
-from ravenframework.utils import InputData, InputTypes
+from HERON.src.input_spec.raven_compat import to_raven
+from HERON.src.input_spec.valued_params import FUNCTION
 
 # class for custom dynamically-evaluated quantities
 class Function(ValuedParam):
@@ -20,12 +21,7 @@ class Function(ValuedParam):
       @ In, None
       @ Out, spec, InputData, value-based spec
     """
-    spec = InputData.parameterInputFactory('Function', contentType=InputTypes.StringType,
-        descr=r"""indicates this value should be taken from a Python function, as described
-        in the \xmlNode{DataGenerators} node.""")
-    spec.addParam('method', param_type=InputTypes.StringType,
-        descr=r"""the name of the \xmlNode{DataGenerator} from which this value should be taken.""")
-    return spec
+    return to_raven(FUNCTION)
 
   def __init__(self):
     """

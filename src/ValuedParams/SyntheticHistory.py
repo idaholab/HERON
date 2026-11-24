@@ -7,7 +7,8 @@
   a wide variety of different sources.
 """
 from .ValuedParam import ValuedParam
-from ravenframework.utils import InputData, InputTypes
+from HERON.src.input_spec.raven_compat import to_raven
+from HERON.src.input_spec.valued_params import ARMA
 
 # class for potentially dynamically-evaluated quantities
 class SyntheticHistory(ValuedParam):
@@ -24,14 +25,7 @@ class SyntheticHistory(ValuedParam):
       @ In, None
       @ Out, spec, InputData, value-based spec
     """
-    spec = InputData.parameterInputFactory('ARMA', contentType=InputTypes.StringType,
-        descr=r"""indicates that this value will be taken from synthetically-generated signals,
-              which will be provided to the dispatch at run time by RAVEN from trained models. The value
-              of this node should be the name of a synthetic history generator in the
-              \xmlNode{DataGenerator} node.""")
-    spec.addParam('variable', param_type=InputTypes.StringType,
-        descr=r"""indicates which variable coming from the synthetic histories this value should be taken from.""")
-    return spec
+    return to_raven(ARMA)
 
   def __init__(self):
     """

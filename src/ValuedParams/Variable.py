@@ -5,7 +5,8 @@
   Values taken from the RAVEN variable soup (in the inner)
 """
 from .ValuedParam import ValuedParam
-from ravenframework.utils import InputData, InputTypes
+from HERON.src.input_spec.raven_compat import to_raven
+from HERON.src.input_spec.valued_params import VARIABLE
 
 # class for custom dynamically-evaluated quantities
 class Variable(ValuedParam):
@@ -20,9 +21,7 @@ class Variable(ValuedParam):
       @ In, None
       @ Out, spec, InputData, value-based spec
     """
-    spec = InputData.parameterInputFactory('variable', contentType=InputTypes.StringType,
-        descr=r"""the name of the variable from inner RAVEN variables.""")
-    return spec
+    return to_raven(VARIABLE)
 
   def __init__(self):
     """

@@ -8,7 +8,8 @@
 """
 from HERON.src.base import Base
 
-from ravenframework.utils import InputData
+from HERON.src.input_spec import Node
+from HERON.src.input_spec.raven_compat import to_raven
 
 # class for potentially dynamically-evaluated quantities
 class ValuedParam(Base):
@@ -24,8 +25,7 @@ class ValuedParam(Base):
       @ In, name, string, name for spec (tag)
       @ Out, spec, InputData, value-based spec
     """
-    spec = InputData.parameterInputFactory(name)
-    return spec
+    return to_raven(Node(name))
 
   def __init__(self):
     """

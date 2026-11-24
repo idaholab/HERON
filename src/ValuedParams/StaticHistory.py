@@ -7,7 +7,8 @@
   a wide variety of different sources.
 """
 from .ValuedParam import ValuedParam
-from ravenframework.utils import InputData, InputTypes
+from HERON.src.input_spec.raven_compat import to_raven
+from HERON.src.input_spec.valued_params import CSV
 
 # class for potentially dynamically-evaluated quantities
 class StaticHistory(ValuedParam):
@@ -22,20 +23,7 @@ class StaticHistory(ValuedParam):
       @ In, None
       @ Out, spec, InputData, value-based spec
     """
-    spec = InputData.parameterInputFactory(
-      'CSV',
-      contentType=InputTypes.StringType,
-      descr=r"""indicates that this value will be taken from a static CSV file signals,
-              which will be provided to the dispatch at run time. The value
-              of this node should be the name of a static history CSV generator found in the
-              \xmlNode{DataGenerator} node."""
-    )
-    spec.addParam(
-      'variable',
-      param_type=InputTypes.StringType,
-      descr=r"""indicates which variable coming from static history CSV this value should be taken from."""
-    )
-    return spec
+    return to_raven(CSV)
 
   def __init__(self):
     """

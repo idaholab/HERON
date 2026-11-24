@@ -114,19 +114,12 @@ class Placeholder(Base):
       @ In, xml, xml.etree.ElementTree.Element, input from user
       @ Out, None
     """
+    # imported here because the builders import this module
+    from HERON.src.input_builders.data_generators import data_generator_kwargs
     specs = self.get_input_specs().parse(xml)
-    self.name = specs.parameterValues['name']
-    self._source = specs.value
-    self._read_specs(specs)
-    self._configure()
+    # construct in place, so reading XML and constructing from Python values run the same code
+    self.__init__(loc=self._workingDir, messageHandler=self.messageHandler, **data_generator_kwargs(specs))
     return specs
-
-  def _read_specs(self, specs):
-    """
-      Sets the settings particular to this kind of data source from its parsed input. None by default.
-      @ In, specs, input_spec.ParsedNode, parsed input for this data source
-      @ Out, None
-    """
 
   def _configure(self):
     """
@@ -230,15 +223,6 @@ class ARMA(Placeholder):
     self.limit_interp = None # if not None, gives the years to limit this interpolated ROM to
     if source is not None:
       self._configure()
-
-  def _read_specs(self, specs):
-    """
-      Sets the variables and evaluation mode from the parsed input.
-      @ In, specs, input_spec.ParsedNode, parsed input for this data source
-      @ Out, None
-    """
-    self._var_names = specs.parameterValues['variable']
-    self.eval_mode = specs.parameterValues.get('evalMode', 'clustered')
 
   def _configure(self):
     """
@@ -503,14 +487,6 @@ class CSV(Placeholder):
     self.limit_interp = 1
     if source is not None:
       self._configure()
-
-  def _read_specs(self, specs):
-    """
-      Sets the variables from the parsed input.
-      @ In, specs, input_spec.ParsedNode, parsed input for this data source
-      @ Out, None
-    """
-    self._var_names = specs.parameterValues['variable']
 
   def _configure(self):
     """

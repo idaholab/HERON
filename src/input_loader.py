@@ -11,8 +11,8 @@ import xml.etree.ElementTree as ET
 
 from . import Cases
 from . import Components
-from . import Placeholders
 from .input_spec import test_info
+from .input_builders.data_generators import build_data_generator
 
 
 def load(name):
@@ -60,19 +60,7 @@ def parse(xml, loc, messageHandler):
     raise IOError('<DataGenerators> node is missing from HERON input file!')
   # TODO only load the generators we need?? it'd be a good idea ...
   for sub_xml in sources_node:
-    typ = sub_xml.tag
-    if typ == 'CSV':
-      new = Placeholders.CSV(loc=loc, messageHandler=messageHandler)
-    elif typ == 'ARMA':
-      new = Placeholders.ARMA(loc=loc, messageHandler=messageHandler)
-    elif typ == 'Function':
-      new = Placeholders.Function(loc=loc, messageHandler=messageHandler)
-    elif typ == 'ROM':
-      new = Placeholders.ROM(loc=loc, messageHandler=messageHandler)
-    else:
-      raise IOError(f'Unrecognized DataGenerator: {sub_xml.tag}')
-    new.read_input(sub_xml)
-    sources.append(new)
+    sources.append(build_data_generator(sub_xml, loc, messageHandler))
 
   # test description; checked only, HERON does not use its values
   test_info_node = xml.find('TestInfo')

@@ -80,19 +80,23 @@ class Placeholder(Base):
     Objects that hold a place in the HERON workflow
     but don't hold value until converted into the RAVEN workflow.
   """
-  def __init__(self, **kwargs):
+  def __init__(self, name=None, source=None, *, loc, **kwargs):
     """
-      Constructor.
-      @ In, kwargs, dict, passthrough args
+      Constructor. Subclasses find and load the source when one is given; otherwise the object is empty
+      until read_input is called.
+      @ In, name, str, optional, identifier for this data source
+      @ In, source, str, optional, location of the source file, as in the text of its input node
+      @ In, loc, str, directory of the HERON input file; relative sources are found from here
+      @ In, kwargs, dict, passthrough args (e.g. messageHandler)
       @ Out, None
     """
     Base.__init__(self, **kwargs)
-    self.name = None         # identifier
-    self._source = None      # name of file? the signal should come from
+    self.name = name         # identifier
+    self._source = source    # name of file? the signal should come from
     self._var_names = None   # LIST of names of output variable from CSV or ARMA
     self._type = None        # source type, such as CSV, pickle, function ...
     self._target_file = None # source file to take data from
-    self._workingDir = kwargs['loc'] # where is the HERON input file?
+    self._workingDir = loc   # where is the HERON input file?
 
   @classmethod
   @abc.abstractmethod
@@ -113,13 +117,40 @@ class Placeholder(Base):
     specs = self.get_input_specs().parse(xml)
     self.name = specs.parameterValues['name']
     self._source = specs.value
+    self._read_specs(specs)
+    self._configure()
+    return specs
+
+  def _read_specs(self, specs):
+    """
+      Sets the settings particular to this kind of data source from its parsed input. None by default.
+      @ In, specs, input_spec.ParsedNode, parsed input for this data source
+      @ Out, None
+    """
+
+  def _configure(self):
+    """
+      Finds the source file and checks that it exists. Subclasses extend this to load or check the source.
+      Called by the constructor when a source is given, and by read_input.
+      @ In, None
+      @ Out, None
+    """
     self._target_file = resolve_source(self._source, self._workingDir, self.message_handler)
     # check source
     if not os.path.isfile(self._target_file):
       self.raiseAnError(IOError, f'File not found for <DataGenerator><{self._type}> named "{self.name}".' +
                         f'\nLooked in: "{self._target_file}"' +
                         f'\nGiven location: "{self._source}"')
-    return specs
+
+  def _check_variables_given(self):
+    """
+      Checks that the variables to take from the source were given; the input spec requires them, but a
+      data source constructed in Python may omit them.
+      @ In, None
+      @ Out, None
+    """
+    if self._var_names is None:
+      self.raiseAnError(ValueError, f'No variables given for <DataGenerator><{self._type}> named "{self.name}".')
 
   def checkValid(self, case, components, sources):
     """
@@ -181,29 +212,42 @@ class ARMA(Placeholder):
     """
     return data_generators.ARMA
 
-  def __init__(self, **kwargs):
+  def __init__(self, name=None, source=None, variables=None, eval_mode='clustered', **kwargs):
     """
-      Constructor.
-      @ In, kwargs, dict, passthrough args
+      Constructor. If a source is given, finds the serialized ROM and checks that it exists.
+      @ In, name, str, optional, identifier for this data source
+      @ In, source, str, optional, location of the serialized ARMA ROM, as in the text of its input node
+      @ In, variables, list(str), optional, names of the synthetic history variables to use; needed with source
+      @ In, eval_mode, str, optional, ARMA evaluation style (clustered, full, truncated)
+      @ In, kwargs, dict, passthrough args (loc, messageHandler)
       @ Out, None
     """
-    Placeholder.__init__(self, **kwargs)
+    Placeholder.__init__(self, name, source, **kwargs)
     self._type = 'ARMA'
-    self._var_names = None # variables from the ARMA to use
-    self.eval_mode = None # ARMA evaluation style (clustered, full, truncated)
+    self._var_names = variables # variables from the ARMA to use
+    self.eval_mode = eval_mode # ARMA evaluation style (clustered, full, truncated)
     self.needs_multiyear = None # if not None, then this is a 1-year ARMA that needs multiyearing
     self.limit_interp = None # if not None, gives the years to limit this interpolated ROM to
+    if source is not None:
+      self._configure()
 
-  def read_input(self, xml):
+  def _read_specs(self, specs):
     """
-      Sets settings from input file
-      @ In, xml, xml.etree.ElementTree.Element, input from user
+      Sets the variables and evaluation mode from the parsed input.
+      @ In, specs, input_spec.ParsedNode, parsed input for this data source
       @ Out, None
     """
-    specs = Placeholder.read_input(self, xml)
     self._var_names = specs.parameterValues['variable']
     self.eval_mode = specs.parameterValues.get('evalMode', 'clustered')
-    # check that the source ARMA exists
+
+  def _configure(self):
+    """
+      Finds the serialized ROM and checks that it exists.
+      @ In, None
+      @ Out, None
+    """
+    Placeholder._configure(self)
+    self._check_variables_given()
 
   def checkValid(self, case, components, sources):
     """
@@ -260,16 +304,20 @@ class Function(Placeholder):
     """
     return data_generators.FUNCTION
 
-  def __init__(self, **kwargs):
+  def __init__(self, name=None, source=None, **kwargs):
     """
-      Constructor.
-      @ In, kwargs, dict, passthrough args
+      Constructor. If a source is given, imports the Python module and collects its callables.
+      @ In, name, str, optional, identifier for this data source
+      @ In, source, str, optional, location of the Python (.py) file, as in the text of its input node
+      @ In, kwargs, dict, passthrough args (loc, messageHandler)
       @ Out, None
     """
-    Placeholder.__init__(self, **kwargs)
+    Placeholder.__init__(self, name, source, **kwargs)
     self._type = 'Function'
     self._module = None
     self._module_methods = {}
+    if source is not None:
+      self._configure()
 
   def __getstate__(self):
     """
@@ -292,13 +340,13 @@ class Function(Placeholder):
     self._module_methods = {}
     self._load_module()
 
-  def read_input(self, xml):
+  def _configure(self):
     """
-      Sets settings from input file
-      @ In, xml, xml.etree.ElementTree.Element, input from user
+      Finds the Python module, checks that it exists, and imports it.
+      @ In, None
       @ Out, None
     """
-    Placeholder.read_input(self, xml)
+    Placeholder._configure(self)
     # TODO do we need to set the var_names? self._var_names = _var_names
     self._load_module()
 
@@ -385,24 +433,28 @@ class ROM(Placeholder):
     """
     return data_generators.ROM
 
-  def __init__(self, **kwargs):
+  def __init__(self, name=None, source=None, **kwargs):
     """
-      Constructor.
-      @ In, kwargs, dict, passthrough args
+      Constructor. If a source is given, loads the serialized ROM (requires RAVEN).
+      @ In, name, str, optional, identifier for this data source
+      @ In, source, str, optional, location of the serialized RAVEN ROM, as in the text of its input node
+      @ In, kwargs, dict, passthrough args (loc, messageHandler)
       @ Out, None
     """
-    super().__init__(**kwargs)
+    super().__init__(name, source, **kwargs)
     self._type = 'ROM'
     self._rom = None          # actual unpickled instance of ROM
     self._rom_location = None # string path to ROM
+    if source is not None:
+      self._configure()
 
-  def read_input(self, xml):
+  def _configure(self):
     """
-      Sets settings from input file
-      @ In, xml, xml.etree.ElementTree.Element, input from user
+      Finds the serialized ROM, checks that it exists, and loads it.
+      @ In, None
       @ Out, None
     """
-    super().read_input(xml)
+    super()._configure()
     # imported here so this module can be imported without RAVEN; only loading a ROM needs it
     hutils.ensure_raven_on_path(required=True)
     from ravenframework.ROMExternal import ROMLoader
@@ -433,27 +485,41 @@ class CSV(Placeholder):
     """
     return data_generators.CSV
 
-  def __init__(self, **kwargs):
+  def __init__(self, name=None, source=None, variables=None, **kwargs):
     """
-      Constructor
-      @ In, kwargs, dict, passthrough args
+      Constructor. If a source is given, finds the CSV file and checks that it has the requested variables.
+      @ In, name, str, optional, identifier for this data source
+      @ In, source, str, optional, location of the CSV file, as in the text of its input node
+      @ In, variables, list(str), optional, names of the CSV columns to use; needed with source
+      @ In, kwargs, dict, passthrough args (loc, messageHandler)
       @ Out, None
     """
-    super().__init__(**kwargs)
+    super().__init__(name, source, **kwargs)
     self._type = 'CSV'
+    self._var_names = variables
     self._data = None
     self.eval_mode = "full"
     self.needs_multiyear = 1
     self.limit_interp = 1
+    if source is not None:
+      self._configure()
 
-  def read_input(self, xml):
+  def _read_specs(self, specs):
     """
-      Sets settings from input file.
-      @ In, xml, xml.etree.ElementTree.Element, input from user.
+      Sets the variables from the parsed input.
+      @ In, specs, input_spec.ParsedNode, parsed input for this data source
       @ Out, None
     """
-    specs = super().read_input(xml)
     self._var_names = specs.parameterValues['variable']
+
+  def _configure(self):
+    """
+      Finds the CSV file, checks that it exists, and checks that its header has the requested variables.
+      @ In, None
+      @ Out, None
+    """
+    super()._configure()
+    self._check_variables_given()
     with open(self._target_file, 'r', encoding='utf-8-sig') as f:
       headers = list(s.strip() for s in f.readline().split(','))
     for var in self._var_names:

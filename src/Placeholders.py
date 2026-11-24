@@ -17,6 +17,64 @@ from HERON.src.base import Base
 from HERON.src.input_spec import data_generators
 
 
+def resolve_source(source, loc, messenger):
+  """
+    Finds the file a data source names. A leading %HERON%, %FARM%, or %HERON_DATA% is replaced by that
+    location; any other path is taken relative to the input file directory, then as given (absolute, or
+    relative to the working directory). Does not check that the file exists; a relative path found neither way
+    is returned relative to the input file directory, so the caller's error names that location.
+    @ In, source, str, location as given by the user (the text of the data source node)
+    @ In, loc, str, directory of the HERON input file
+    @ In, messenger, Messenger, sends messages and errors (e.g. the data source's message_handler)
+    @ Out, target_file, str, absolute path to the data source file
+  """
+  if source.startswith('%HERON%'):
+    # magic word for "relative to HERON root"
+    heron_path = hutils.get_heron_loc()
+    target_file = os.path.abspath(source.replace('%HERON%', heron_path))
+  elif source.startswith('%FARM%'):
+    # magic word for "relative to FARM root"
+    farm_path = hutils.get_farm_loc()
+    target_file = os.path.abspath(source.replace('%FARM%', farm_path))
+  elif source.startswith('%HERON_DATA%'):
+    #magic word to try and find HERON data files
+    #note that this first checks for a HERON_DATA environment variable
+    heron_data = os.environ.get("HERON_DATA")
+    if heron_data is None:
+      heron_path = hutils.get_heron_loc()
+      # Look in a few places for the data directory. The first location that exists is used.
+      # The first option is within the HERON root directory. This should exist for a source
+      # code installation of HERON. The second location is where the data directory is
+      # expected to be in a standalone installation of FORCE.
+      possible_paths = ["data", "../../examples/data"]
+      for path in possible_paths:
+        path = os.path.join(heron_path, path)
+        if os.path.exists(path):
+          heron_data = path
+          break
+      else:
+        checked_paths = [os.path.join(heron_path, path) for path in possible_paths]
+        messenger.raiseAnError(IOError,"ERROR trying to find %HERON_DATA% and not found at any of [", ", ".join(checked_paths), "] and no HERON_DATA environmental variable found")
+    elif not os.path.exists(heron_data):
+      messenger.raiseAnError(IOError, "ERROR path", heron_data, "found in HERON_DATA environment variable does not seem to exist")
+    messenger.raiseADebug("HERON_DATA found at", os.path.abspath(heron_data))
+    target_file = os.path.abspath(source.replace('%HERON_DATA%', heron_data))
+  else:
+    # check absolute path
+    rel_interp = os.path.abspath(os.path.join(loc, source))
+    if os.path.isfile(rel_interp):
+      target_file = rel_interp
+    else:
+      # check absolute path
+      abs_interp = os.path.abspath(source)
+      if os.path.isfile(abs_interp):
+        target_file = abs_interp
+      else:
+        # let relative path trigger the error
+        target_file = rel_interp
+  return target_file
+
+
 class Placeholder(Base):
   """
     Objects that hold a place in the HERON workflow
@@ -55,51 +113,7 @@ class Placeholder(Base):
     specs = self.get_input_specs().parse(xml)
     self.name = specs.parameterValues['name']
     self._source = specs.value
-    # check source exists
-    if self._source.startswith('%HERON%'):
-      # magic word for "relative to HERON root"
-      heron_path = hutils.get_heron_loc()
-      self._target_file = os.path.abspath(self._source.replace('%HERON%', heron_path))
-    elif self._source.startswith('%FARM%'):
-      # magic word for "relative to FARM root"
-      farm_path = hutils.get_farm_loc()
-      self._target_file = os.path.abspath(self._source.replace('%FARM%', farm_path))
-    elif self._source.startswith('%HERON_DATA%'):
-      #magic word to try and find HERON data files
-      #note that this first checks for a HERON_DATA environment variable
-      heron_data = os.environ.get("HERON_DATA")
-      if heron_data is None:
-        heron_path = hutils.get_heron_loc()
-        # Look in a few places for the data directory. The first location that exists is used.
-        # The first option is within the HERON root directory. This should exist for a source
-        # code installation of HERON. The second location is where the data directory is
-        # expected to be in a standalone installation of FORCE.
-        possible_paths = ["data", "../../examples/data"]
-        for path in possible_paths:
-          path = os.path.join(heron_path, path)
-          if os.path.exists(path):
-            heron_data = path
-            break
-        else:
-          checked_paths = [os.path.join(heron_path, path) for path in possible_paths]
-          self.raiseAnError(IOError,"ERROR trying to find %HERON_DATA% and not found at any of [", ", ".join(checked_paths), "] and no HERON_DATA environmental variable found")
-      elif not os.path.exists(heron_data):
-        self.raiseAnError(IOError, "ERROR path", heron_data, "found in HERON_DATA environment variable does not seem to exist")
-      self.raiseADebug("HERON_DATA found at", os.path.abspath(heron_data))
-      self._target_file = os.path.abspath(self._source.replace('%HERON_DATA%', heron_data))
-    else:
-      # check absolute path
-      rel_interp = os.path.abspath(os.path.join(self._workingDir, self._source))
-      if os.path.isfile(rel_interp):
-        self._target_file = rel_interp
-      else:
-        # check absolute path
-        abs_interp = os.path.abspath(self._source)
-        if os.path.isfile(abs_interp):
-          self._target_file = abs_interp
-        else:
-          # let relative path trigger the error
-          self._target_file = rel_interp
+    self._target_file = resolve_source(self._source, self._workingDir, self.message_handler)
     # check source
     if not os.path.isfile(self._target_file):
       self.raiseAnError(IOError, f'File not found for <DataGenerator><{self._type}> named "{self.name}".' +

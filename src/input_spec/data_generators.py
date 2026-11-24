@@ -24,8 +24,8 @@ ARMA = Node(
          descr=r"""provides the names of the variables from the synthetic history generators that will
               be used in this analysis."""),
     # TODO someday read this directly off the model instead of asking the user!
-    Attr('evalMode', STRING,
-         descr=r"""desired sampling mode for the ARMA. See the RAVEN manual for options. \default{clustered}"""),
+    Attr('evalMode', STRING, default='clustered',
+         descr=r"""desired sampling mode for the ARMA. See the RAVEN manual for options."""),
   ],
 )
 

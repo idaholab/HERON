@@ -12,8 +12,8 @@ import logging
 import pyomo.environ as pyo
 from pyomo.opt import SolverStatus, TerminationCondition
 from pyomo.util.infeasible import log_infeasible_constraints
-from ravenframework.utils import InputData, InputTypes
 
+from HERON.src.input_spec import dispatchers as dispatcher_specs
 from . import putils
 from .PyomoModelHandler import PyomoModelHandler
 from .Dispatcher import Dispatcher, DispatchError
@@ -53,54 +53,9 @@ class Pyomo(Dispatcher):
     """
       Set acceptable input specifications.
       @ In, None
-      @ Out, specs, InputData, specs
+      @ Out, specs, Node, specs
     """
-    specs = InputData.parameterInputFactory(
-      'pyomo', ordered=False, baseNode=None,
-      descr=r"""The \texttt{pyomo} dispatcher uses analytic modeling and rolling
-      windows to solve dispatch optimization with perfect information via the
-      pyomo optimization library."""
-    )
-
-    specs.addSub(
-      InputData.parameterInputFactory(
-        'rolling_window_length', contentType=InputTypes.IntegerType,
-        descr=r"""Sets the length of the rolling window that the Pyomo optimization
-        algorithm uses to break down histories. Longer window lengths will minimize
-        boundary effects, such as nonoptimal storage dispatch, at the cost of slower
-        optimization solves. Note that if the rolling window results in a window
-        of length 1 (such as at the end of a history), this can cause problems for pyomo.
-        \default{24}"""
-      )
-    )
-
-    specs.addSub(
-      InputData.parameterInputFactory(
-        'debug_mode', contentType=InputTypes.BoolType,
-        descr=r"""Enables additional printing in the pyomo dispatcher.
-        Highly discouraged for production runs. \default{False}."""
-      )
-    )
-
-    specs.addSub(
-      InputData.parameterInputFactory(
-        'solver', contentType=InputTypes.StringType,
-        descr=r"""Indicates which solver should be used by pyomo. Options depend
-        on individual installation. \default{'glpk' for Windows, 'cbc' otherwise}."""
-      )
-    )
-
-    specs.addSub(
-      InputData.parameterInputFactory(
-        'tol', contentType=InputTypes.FloatType,
-        descr=r"""Relative tolerance for converging final optimal dispatch solutions.
-        Specific implementation depends on the solver selected. Changing this value
-        could have significant impacts on the dispatch optimization time and quality.
-        \default{solver dependent, often 1e-6}."""
-      )
-    )
-    # TODO specific for pyomo dispatcher
-    return specs
+    return dispatcher_specs.PYOMO
 
 
   def __init__(self):

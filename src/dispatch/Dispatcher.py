@@ -4,8 +4,8 @@
 """
   Base class for dispatchers.
 """
-from ravenframework.utils import InputData
-from ravenframework.BaseClasses import MessageUser, InputDataUser
+from HERON.src.base import Base
+from HERON.src.input_spec import Node
 
 class DispatchError(Exception):
     """
@@ -14,7 +14,7 @@ class DispatchError(Exception):
     pass
 
 
-class Dispatcher(MessageUser, InputDataUser):
+class Dispatcher(Base):
   """
     Base class for strategies for consecutive dispatching in a continuous period.
   """
@@ -25,19 +25,19 @@ class Dispatcher(MessageUser, InputDataUser):
     """
       Set acceptable input specifications.
       @ In, None
-      @ Out, specs, InputData, specs
+      @ Out, specs, Node, specs
     """
-    specs = InputData.parameterInputFactory('Dispatcher', ordered=False, baseNode=None)
+    specs = Node('Dispatcher')
     # only place specifications that are true for ALL dispatchers here
     return specs
 
-  def __init__(self):
+  def __init__(self, **kwargs):
     """
       Constructor.
-      @ In, None
+      @ In, kwargs, dict, passthrough arguments (e.g. messageHandler, see HERON.src.base.Base)
       @ Out, None
     """
-    super().__init__()
+    super().__init__(**kwargs)
     self.name = 'BaseDispatcher'
     self._time_discretization = None # (start, end, num_steps) to build time discretization
     self._validator = None           # can be used to validate activity
@@ -47,7 +47,7 @@ class Dispatcher(MessageUser, InputDataUser):
   def read_input(self, inputs):
     """
       Loads settings based on provided inputs
-      @ In, inputs, InputData.InputSpecs, input specifications
+      @ In, inputs, ParsedNode, parsed input specifications; RAVEN's parsed nodes also work
       @ Out, None
     """
     pass # add here if true for ALL dispatchers

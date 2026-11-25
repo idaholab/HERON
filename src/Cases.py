@@ -13,14 +13,14 @@ import numpy as np
 
 from HERON.src.base import Base
 
-from HERON.src.dispatch.Factory import known as known_dispatchers
-from HERON.src.dispatch.Factory import get_class as get_dispatcher
+from HERON.src.input_builders.dispatchers import build_dispatcher
+from HERON.src.input_builders.validators import build_validator
+from HERON.src.input_spec.dispatchers import DISPATCHER
+from HERON.src.input_spec.raven_compat import to_raven
+from HERON.src.input_spec.validators import VALIDATOR
 
 from HERON.src.ValuedParams import factory as vp_factory
 from HERON.src.ValuedParamHandler import ValuedParamHandler
-
-from HERON.src.validators.Factory import known as known_validators
-from HERON.src.validators.Factory import get_class as get_validator
 
 from collections import OrderedDict
 
@@ -188,22 +188,10 @@ class Case(Base):
     input_specs.addSub(econ)
 
     #==== Dispatcher ====#
-    dispatch = InputData.parameterInputFactory('dispatcher', ordered=False,
-                                               descr=r"""This node defines the dispatch strategy and options to use in
-                                               the ``inner'' run.""")
-    for d in known_dispatchers:
-      vld_spec = get_dispatcher(d).get_input_specs()
-      dispatch.addSub(vld_spec)
-    input_specs.addSub(dispatch)
+    input_specs.addSub(to_raven(DISPATCHER))
 
     #==== Validator ====#
-    validator = InputData.parameterInputFactory('validator', ordered=False,
-                                                descr=r"""This node defines the dispatch validation strategy and options
-                                                to use in the ``inner'' run.""")
-    for d in known_validators:
-      vld_spec = get_validator(d).get_input_specs()
-      validator.addSub(vld_spec)
-    input_specs.addSub(validator)
+    input_specs.addSub(to_raven(VALIDATOR))
 
     #==== Optimization Settings ====#
     optimizer = cls._specs_optimizer()
@@ -717,18 +705,9 @@ class Case(Base):
       elif item.getName() == 'economics':
         self._global_econ, self._econ_metrics = self._read_global_econ_settings(item)
       elif item.getName() == 'dispatcher':
-        # instantiate a dispatcher object.
-        inp = item.subparts[0]
-        name = inp.getName()
-        typ = get_dispatcher(name)
-        self.dispatcher = typ()
-        self.dispatcher.read_input(inp)
+        self.dispatcher = build_dispatcher(item, self)
       elif item.getName() == 'validator':
-        vld = item.subparts[0]
-        name = vld.getName()
-        typ = get_validator(name)
-        self.validator = typ()
-        self.validator.read_input(vld)
+        self.validator = build_validator(item, self)
       elif item.getName() == 'optimization_settings':
         self._optimization_settings = self._read_optimization_settings(item)
       elif item.getName() == 'dispatch_vars':

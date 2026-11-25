@@ -4,9 +4,19 @@
 """
   Defines the base class ValuedParam entity.
 """
+import os
+import sys
+
 from HERON.src.base import Base
 from HERON.src.ValuedParams import Parametric
 from HERON.src.ValuedParams import factory as VPFactory
+
+# ROM inputs are built from, and saved (heron.lib) under, this module's top-level name, ValuedParamHandler
+# (see input_builders.valued_params.rom_inputs), which needs HERON's src directory on the path. Importing the
+# validator factory used to put it there as a side effect, whenever Case was imported.
+_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SRC_DIR not in sys.path:
+  sys.path.append(_SRC_DIR)
 
 class ValuedParamHandler(Base):
   """

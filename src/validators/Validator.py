@@ -4,8 +4,6 @@
 """
   Base class for validators.
 """
-from ravenframework.utils import InputData
-
 class Validator:
   """
     Base class for strategies for validating dispatch decisions.
@@ -15,10 +13,13 @@ class Validator:
   @classmethod
   def get_input_specs(cls):
     """
-      Set acceptable input specifications.
+      Set acceptable input specifications. These are RAVEN InputData specifications, which validators
+      from the FARM plugin extend; HERON's own validators declare theirs in HERON.src.input_spec.validators.
+      RAVEN is imported only when this is called.
       @ In, None
       @ Out, specs, InputData, specs
     """
+    from ravenframework.utils import InputData # pylint: disable=import-outside-toplevel
     specs = InputData.parameterInputFactory('Validator', ordered=False, baseNode=None)
     # only place specifications that are true for ALL validators here
     return specs
@@ -34,7 +35,7 @@ class Validator:
   def read_input(self, inputs):
     """
       Loads settings based on provided inputs
-      @ In, inputs, InputData.InputSpecs, input specifications
+      @ In, inputs, ParsedNode, parsed input specifications; RAVEN's parsed nodes also work
       @ Out, None
     """
     pass

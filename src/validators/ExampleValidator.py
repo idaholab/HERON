@@ -6,8 +6,7 @@
 """
 import numpy as np
 
-from ravenframework.utils import InputData, InputTypes
-
+from HERON.src.input_spec import validators as validator_specs
 from .Validator import Validator
 
 class Example(Validator):
@@ -22,41 +21,29 @@ class Example(Validator):
     """
       Set acceptable input specifications.
       @ In, None
-      @ Out, specs, InputData, specs
+      @ Out, specs, Node, specs
     """
-    specs = Validator.get_input_specs()
-    specs.name = 'Example'
-    specs.description = r"""Uses a demonstration-only validator that constrains the change
-          for any resource to a constant ``delta''."""
-    specs.addSub(InputData.parameterInputFactory('delta', contentType=InputTypes.FloatType,
-        descr=r"""the maximum absolute change in any resource between successive time steps."""))
-    specs.addSub(InputData.parameterInputFactory('tolerance', contentType=InputTypes.FloatType,
-        descr=r"""the strictness with which the constraint should be enforced. Note that some small
-              numerical exception is expected."""))
-    return specs
+    return validator_specs.EXAMPLE
 
-  def __init__(self):
+  def __init__(self, delta=0.5, tolerance=1e-14):
     """
       Constructor.
-      @ In, None
+      @ In, delta, float, optional, the maximum absolute change in any resource between successive time steps
+      @ In, tolerance, float, optional, the strictness with which the constraint is enforced
       @ Out, None
     """
     self.name = 'BaseValidator'
-    self._allowable = 0.5
-    self._tolerance = 1e-14
+    self._allowable = delta
+    self._tolerance = tolerance
 
   def read_input(self, inputs):
     """
       Loads settings based on provided inputs
-      @ In, inputs, InputData.InputSpecs, input specifications
+      @ In, inputs, ParsedNode, parsed <Example> node; RAVEN's parsed nodes also work
       @ Out, None
     """
-    delta = inputs.findFirst('delta')
-    if delta:
-      self._allowable = delta.value
-    tol = inputs.findFirst('tolerance')
-    if tol:
-      self._tolerance = tol.value
+    from HERON.src.input_builders.validators import example_kwargs # pylint: disable=import-outside-toplevel
+    self.__init__(**example_kwargs(inputs)) # pylint: disable=unnecessary-dunder-call
 
   # ---------------------------------------------
   # API

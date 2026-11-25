@@ -13,6 +13,8 @@ HERON_LOC = os.path.abspath(os.path.join(os.path.dirname(__file__), *[os.pardir]
 sys.path.append(HERON_LOC)
 from HERON.src import Cases, Components, messages
 from HERON.src.ValuedParams import distributions
+from HERON.src.input_spec import Node
+from HERON.src.input_spec.raven_compat import to_raven
 from HERON.src.ValuedParams.RandomVariable import RandomVariable, MANUAL_LABEL
 sys.path.pop()
 
@@ -176,7 +178,10 @@ class TestRandomVariableManual(unittest.TestCase):
     """
     cls.uncertainty_specs = []
     for top in (Cases.Case, Components.Component):
-      cls.uncertainty_specs.extend(find_specs(top.get_input_specs(), 'uncertainty'))
+      spec = top.get_input_specs()
+      if isinstance(spec, Node): # declared in HERON: look at the RAVEN-shaped view the manual path also builds
+        spec = to_raven(spec)
+      cls.uncertainty_specs.extend(find_specs(spec, 'uncertainty'))
 
   def test_found_uncertainty(self):
     """

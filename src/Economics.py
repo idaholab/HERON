@@ -51,6 +51,14 @@ class CashFlowUser:
     self._economics = CashFlowGroup(self)
     self._economics.read_input(specs)
 
+  def set_economics(self, economics):
+    """
+      Sets the cash flows of this cash flow user
+      @ In, economics, CashFlowGroup, cash flows for this cash flow user
+      @ Out, None
+    """
+    self._economics = economics
+
   def get_cashflows(self):
     """
       Getter.

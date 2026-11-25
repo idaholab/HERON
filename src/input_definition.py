@@ -133,7 +133,7 @@ def print_input_definition():
 
   emitDefinition(Cases.Case("~").get_input_specs(), level=0, occurs=None)
   print("Components{ MinOccurs=1 InputTmpl=element")
-  emitDefinition(Components.Component(loc="~").get_input_specs(), level=0, occurs=None)
+  print(node_definition(Components.Component.get_input_specs(), level=0), end='')
   print("}")
   # deal with DataGenerators
   print("DataGenerators{ MinOccurs=1 InputTmpl=element")

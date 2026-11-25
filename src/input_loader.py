@@ -50,7 +50,7 @@ def parse(xml, loc, messageHandler):
   for comp_xml in components_node:
     comp = Components.Component(messageHandler=messageHandler)
     # check parsing
-    comp.read_input(comp_xml, case.get_mode())
+    comp.read_input(comp_xml)
     components.append(comp)
   if not components:
     raise IOError('No <Component> nodes were found in the <Components> section!')

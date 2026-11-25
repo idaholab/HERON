@@ -7,4 +7,8 @@
     type = Unittest
     input = 'test_values_economics.py'
   [../]
+  [./components]
+    type = Unittest
+    input = 'test_components.py'
+  [../]
 []

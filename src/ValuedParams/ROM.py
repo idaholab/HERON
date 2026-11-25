@@ -27,57 +27,41 @@ class ROM(ValuedParam):
     """
     return to_raven(ROM_SPEC)
 
-  def __init__(self):
+  def __init__(self, rom=None, variable=None, inputs=None):
     """
       Constructor.
-      @ In, None
+      @ In, rom, str, optional, name of the ROM in <DataGenerators>
+      @ In, variable, str, optional, name of the ROM output that gives the value
+      @ In, inputs, dict, optional, {ROM input name: ValuedParamHandler} giving each ROM input
       @ Out, None
     """
     super().__init__()
     self._source_kind = 'ROM'
-    self._source_name = None   # name of source ROM
+    self._source_name = rom    # name of source ROM
     self._inputs = {}          # map of {name: VP} for all input sources to ROM
-    self._output = None        # name of output that should be used
+    self._output = variable    # name of output that should be used
+    for name, vp in (inputs or {}).items():
+      self.add_input(name, vp)
 
-  def read(self, comp_name, spec, mode, alias_dict=None):
+  def add_input(self, name, vp):
     """
-      Used to read valued param from XML input
-      @ In, comp_name, str, name of component that this valued param will be attached to; only used for print messages
-      @ In, spec, InputData params, input specifications
-      @ In, mode, type of simulation calculation
-      @ In, alias_dict, dict, optional, aliases to use for variable naming
-      @ Out, needs, list, signals needed to evaluate this ValuedParam at runtime
+      Sets where one input of the ROM comes from
+      @ In, name, str, name of the ROM input
+      @ In, vp, ValuedParamHandler, gives the input's value
+      @ Out, None
     """
-    super().read(comp_name, spec, mode, alias_dict=None)
-    # aliases get used to convert variable names, notably for the cashflow's "capacity"
-    if alias_dict is None:
-      alias_dict = {}
-    # which data generator ROM?
-    self._source_name = spec.parameterValues['rom']
-    # which ROM output to use for value?
-    self._output = spec.parameterValues['variable']
-    # use VPs for inputs to the ROM
-    req_signals = [self._source_name]
-    for vp_node in spec.findAll('input'):
-      name = vp_node.parameterValues['name']
-      new_signals = self.make_sub_vp(name, comp_name, vp_node, mode)
-      req_signals.extend(new_signals)
-    return req_signals
+    self._inputs[name] = {'vp': vp, 'signals': [vp.get_signals()]}
 
-  def make_sub_vp(self, name, comp, spec, mode):
+  def get_signals(self):
     """
-      Creates a sub VP for this VP
-      @ In, name, str, input variable name for ROM
-      @ In, comp, str, name of associated component
-      @ In, spec, InputData params, input specifications
-      @ In, mode, type of simulation calculation
-      @ Out, signals, list, variable names needed for evaluation
+      Provides the variables needed to evaluate the value at run time
+      @ In, None
+      @ Out, signals, list, the ROM's name, then the signals of each input
     """
-    from ValuedParamHandler import ValuedParamHandler
-    vp = ValuedParamHandler(name)
-    signal = vp.read(comp, spec, mode)
-    self._inputs[name] = {'vp': vp, 'signals': [signal]}
-    return signal
+    signals = [self._source_name]
+    for info in self._inputs.values():
+      signals.extend(info['vp'].get_signals())
+    return signals
 
   def evaluate(self, inputs, target_var=None, aliases=None, custom_input=None):
     """

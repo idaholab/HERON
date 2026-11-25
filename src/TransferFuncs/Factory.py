@@ -2,7 +2,8 @@
 # Copyright 2020, Battelle Energy Alliance, LLC
 # ALL RIGHTS RESERVED
 
-from ravenframework.utils import InputData
+from HERON.src.input_spec.raven_compat import to_raven
+from HERON.src.input_spec.transfer_funcs import transfer_node
 from HERON.src.entity_factory import EntityFactory
 
 from .Ratio import Ratio
@@ -19,18 +20,8 @@ class TransferFuncFactory(EntityFactory):
       @ In, descr, str, optional, description of spec
       @ Out, spec, InputData, specification
     """
-    add_descr = ''
-    if descr is None:
-      description = add_descr
-    else:
-      description = descr + r"""\\ \\""" + add_descr
-
-    spec = InputData.parameterInputFactory(name, descr=description)
-    for name, klass in self._registeredTypes.items():
-      sub_spec = klass.get_input_specs()
-      sub_spec.name = name
-      spec.addSub(sub_spec)
-    return spec
+    # declared in input_spec.transfer_funcs, with the transfer functions in registration order
+    return to_raven(transfer_node(name, descr=descr))
 
 factory = TransferFuncFactory('TransferFunc')
 

@@ -122,7 +122,8 @@ ALLOWED['all'] = list(SOURCE_ORDER)
 MULTIPLIER = Node(
   'multiplier',
   content=FLOAT,
-  descr=r"""Multiplies any value obtained by this parameter by the given value. \default{1}""",
+  descr=r"""Multiplies any value obtained by this parameter by the given value.""",
+  default=1, # no multiplier given scales by 1 (ValuedParamHandler multiplier None)
 )
 
 ADDITIONAL_INFO = Node(

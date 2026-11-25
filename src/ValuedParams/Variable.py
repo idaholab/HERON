@@ -23,26 +23,21 @@ class Variable(ValuedParam):
     """
     return to_raven(VARIABLE)
 
-  def __init__(self):
+  def __init__(self, variable=None):
     """
       Constructor.
-      @ In, None
+      @ In, variable, str, optional, name of the RAVEN variable to take the value from
       @ Out, None
     """
     super().__init__()
-    self._raven_var = None # name of RAVEN variable
+    self._raven_var = variable # name of RAVEN variable
 
-  def read(self, comp_name, spec, mode, alias_dict=None):
+  def get_signals(self):
     """
-      Used to read valued param from XML input
-      @ In, comp_name, str, name of component that this valued param will be attached to; only used for print messages
-      @ In, spec, InputData params, input specifications
-      @ In, mode, type of simulation calculation
-      @ In, alias_dict, dict, optional, aliases to use for variable naming
-      @ Out, needs, list, signals needed to evaluate this ValuedParam at runtime
+      Provides the variables needed to evaluate the value at run time
+      @ In, None
+      @ Out, signals, list, the RAVEN variable
     """
-    super().read(comp_name, spec, mode, alias_dict=None)
-    self._raven_var = spec.value
     return [self._raven_var]
 
   def evaluate(self, inputs, target_var=None, aliases=None, custom_input=None):

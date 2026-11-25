@@ -9,7 +9,6 @@
 from .ValuedParam import ValuedParam
 from HERON.src.input_spec.distributions import UNCERTAINTY, MANUAL_LABEL # MANUAL_LABEL used by the manual
 from HERON.src.input_spec.raven_compat import to_raven
-from HERON.src.xml_utils import new_node
 
 # TODO: this is temporary until it becomes a part of the ValuedParam registry
 CF_TARGET_MAP = {
@@ -37,41 +36,16 @@ class RandomVariable(ValuedParam):
     # declared in input_spec.distributions; the manual entry refers to the section on distributions
     return to_raven(UNCERTAINTY)
 
-  def __init__(self):
+  def __init__(self, distribution=None):
     """
       Constructor.
-      @ In, None
+      @ In, distribution, xml.etree.ElementTree.Element, optional, distribution node written into the RAVEN
+        workflow, as returned by distribution_xml
       @ Out, None
     """
     super().__init__()
     self._source_kind = 'uncertainty'  # name of ValuedParam
-    self._distribution = None # instance of provided RAVEN distribution
-
-  def read(self, comp_name, spec, mode, alias_dict=None):
-    """
-      Used to read valued param from XML input
-      @ In, comp_name, str, name of component that this valued param will be attached to; only used for print messages
-      @ In, spec, InputData params, input specifications
-      @ In, mode, type of simulation calculation
-      @ In, alias_dict, dict, optional, aliases to use for variable naming
-      @ Out, needs, list, signals needed to evaluate this ValuedParam at runtime
-    """
-    super().read(comp_name, spec, mode, alias_dict=None)
-    # aliases get used to convert variable names, notably for the cashflow's "capacity"
-    if alias_dict is None:
-      alias_dict = {}
-    # get_input_specs() will have already generated all supported distribution specs, now find the one the user provided
-    sub_distributions = spec.subparts
-    # check that the user provided *something*
-    if len(sub_distributions) == 0:
-      msg = 'RandomVariable ValuedParam was requested but no distribution found in HERON XML input.'
-      self.raiseAnError(RuntimeError,msg)
-    else:
-      # seems something is there in a list, get the first instance (multiple distributions doesn't make sense)
-      sub_distribution = sub_distributions[0]
-    # now convert the given XML Distribution subnode from the InputData specs back to XML
-    self._distribution = self.convert_spec_to_xml(sub_distribution)
-    return []
+    self._distribution = distribution # distribution XML node passed on to RAVEN
 
   def evaluate(self, inputs, target_var=None, aliases=None, custom_input=None):
     """
@@ -123,20 +97,9 @@ class RandomVariable(ValuedParam):
   def convert_spec_to_xml(self, input_spec, rec_depth=0):
     """
       Returns XML node from user.
-      TODO: This should be moved to RAVEN in the near future.
-      @ In, input_spec, InputData or ParsedNode, parsed node from the user input
-      @ In, rec_depth, int, how many levels deep are we in recursive calls
+      @ In, input_spec, ParsedNode, parsed distribution node; RAVEN's parsed nodes also work
+      @ In, rec_depth, int, optional, unused
       @ Out, xml, XML node
     """
-    xml = new_node(input_spec.name)
-    if input_spec.parameterValues:
-      xml.attrib = input_spec.parameterValues
-    if input_spec.value != '':
-      xml.text = str(input_spec.value)
-    if input_spec.subparts:
-      for sub in input_spec.subparts:
-        # any parsed node (RAVEN's ParameterInput or HERON's ParsedNode) has subparts
-        if hasattr(sub, 'subparts'):
-          sub_node = self.convert_spec_to_xml(sub, rec_depth+1)
-          xml.append(sub_node)
-    return xml
+    from HERON.src.input_builders.valued_params import distribution_xml # pylint: disable=import-outside-toplevel
+    return distribution_xml(input_spec)

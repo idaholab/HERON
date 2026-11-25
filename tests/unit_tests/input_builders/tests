@@ -3,4 +3,8 @@
     type = Unittest
     input = 'test_data_generators.py'
   [../]
+  [./values_economics]
+    type = Unittest
+    input = 'test_values_economics.py'
+  [../]
 []

@@ -25,33 +25,20 @@ class Parametric(ValuedParam):
     """
     return to_raven(PARAMETRIC)
 
-  def __init__(self):
+  def __init__(self, value=None, debug_value=None):
     """
       Constructor.
-      @ In, None
+      @ In, value, float or list(float), optional, fixed value, sweep values, or optimization bounds
+      @ In, debug_value, float, optional, value to use instead when the Case runs in debug mode
       @ Out, None
     """
     super().__init__()
-    self._parametric = None  # (low, high) for opt, sweep values for sweep, or fixed value for fixed
-    self._debug_value = None # value to use if in debug mode (if desired by user)
+    self._parametric = value       # (low, high) for opt, sweep values for sweep, or fixed value for fixed
+    self._debug_value = debug_value # value to use if in debug mode (if desired by user)
     # NOTE that _parametric gets FIXED in the inner runs, becoming a constant
     # NOTE I think "_parametric" may only be set in the DispatchManager currently, and possibly
     #  only for Capacities. Perhaps we need a registry for valued params that keeps track
     #  of them for setting purposes.
-
-  def read(self, comp_name, spec, mode, alias_dict=None):
-    """
-      Used to read valued param from XML input
-      @ In, comp_name, str, name of component that this valued param will be attached to; only used for print messages
-      @ In, spec, InputData params, input specifications
-      @ In, mode, type of simulation calculation
-      @ In, alias_dict, dict, optional, aliases to use for variable naming
-      @ Out, needs, list, signals needed to evaluate this ValuedParam at runtime
-    """
-    super().read(comp_name, spec, mode, alias_dict=None)
-    self._parametric = spec.value
-    self._debug_value = spec.parameterValues.get('debug_value', None)
-    return []
 
   def get_value(self, debug=False):
     """

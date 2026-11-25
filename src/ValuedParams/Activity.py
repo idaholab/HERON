@@ -25,36 +25,18 @@ class Activity(ValuedParam):
     """
     return to_raven(ACTIVITY)
 
-  def __init__(self):
+  def __init__(self, resource=None, tracking=None):
     """
       Constructor.
-      @ In, None
+      @ In, resource, str, optional, name of the resource whose activity gives the value
+      @ In, tracking, str, optional, tracking variable of the component; None for its first one
       @ Out, None
     """
     super().__init__()
     self._source_kind = 'activity'
     self._var_name = None # name of the variable within the synth hist
-    self._resource = None # name of the resource whose activity should be used
-    self._tracking_var = None # specific tracking variable for the component
-
-  def read(self, comp_name, spec, mode, alias_dict=None):
-    """
-      Used to read valued param from XML input
-      @ In, comp_name, str, name of component that this valued param will be attached to; only used for print messages
-      @ In, spec, InputData params, input specifications
-      @ In, mode, type of simulation calculation
-      @ In, alias_dict, dict, optional, aliases to use for variable naming
-      @ Out, needs, list, signals needed to evaluate this ValuedParam at runtime
-    """
-    super().read(comp_name, spec, mode, alias_dict=None)
-    subvar = spec.parameterValues.get('tracking', None)
-    self._tracking_var = subvar # NOTE this gets fixed up in the crosscheck
-    # aliases get used to convert variable names, notably for the cashflow's "capacity"
-    if alias_dict is None:
-      alias_dict = {}
-    self._resource = spec.value
-    # FIXME how to confirm this component actually produces/consumes/stores this resource??
-    return []
+    self._resource = resource # name of the resource whose activity should be used
+    self._tracking_var = tracking # specific tracking variable for the component; fixed up in crosscheck
 
   def crosscheck(self, interaction):
     """

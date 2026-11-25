@@ -25,29 +25,24 @@ class StaticHistory(ValuedParam):
     """
     return to_raven(CSV)
 
-  def __init__(self):
+  def __init__(self, source=None, variable=None):
     """
       Constructor.
-      @ In, None
+      @ In, source, str, optional, name of the static history CSV in <DataGenerators>
+      @ In, variable, str, optional, name of the variable it provides
       @ Out, None
     """
     super().__init__()
-    self._var_name = None # name of the variable within the static hist
+    self._var_name = variable # name of the variable within the static hist
     self._source_kind = 'CSV'
+    self._source_name = source
 
-  def read(self, comp_name, spec, mode, alias_dict=None):
+  def get_signals(self):
     """
-      Used to read ValuedParam from XML input
-      @ In, comp_name, str, name of component that this valued param will be attached to; only used for print messages
-      @ In, spec, InputData params, input specifications
-      @ In, mode, type of simulation calculation
-      @ In, alias_dict, dict, optional, aliases to use for variable naming
-      @ Out, needs, list, signals needed to evaluate this ValuedParam at runtime
+      Provides the variables needed to evaluate the value at run time
+      @ In, None
+      @ Out, signals, list, the CSV variable
     """
-    super().read(comp_name, spec, mode, alias_dict=None)
-    alias_dict = {} if alias_dict is None else alias_dict
-    self._source_name = spec.value
-    self._var_name = spec.parameterValues['variable']
     return [self._var_name]
 
   def evaluate(self, inputs, target_var=None, aliases=None, custom_input=None):

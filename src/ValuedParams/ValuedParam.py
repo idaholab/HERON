@@ -51,19 +51,26 @@ class ValuedParam(Base):
 
   def read(self, comp_name, spec, mode, alias_dict=None):
     """
-      Used to read valued param from XML input
+      Used to read valued param from XML input: sets this ValuedParam up again from the values in the input,
+      through its constructor, so input and Python-built ValuedParams are the same.
       Also determines what "needs" from external entities exist for this entity; these are returned
       as a list so that the input handler can connect the requisite pieces.
       @ In, comp_name, str, name of component that this valued param will be attached to; only used for print messages
-      @ In, spec, InputData params, input specifications
-      @ In, mode, type of simulation calculation
-      @ In, alias_dict, dict, optional, aliases to use for variable naming
+      @ In, spec, ParsedNode, parsed value source (e.g. <fixed_value>); RAVEN's parsed nodes also work
+      @ In, mode, str, unused
+      @ In, alias_dict, dict, optional, unused
       @ Out, needs, list, signals needed to evaluate this ValuedParam at runtime
     """
-    # aliases get used to convert variable names, notably for the cashflow's "capacity"
-    if alias_dict is None:
-      alias_dict = {}
-    # base implementation doesn't indicate any source/signal, so we return an empty list
+    from HERON.src.input_builders.valued_params import value_source_kwargs # pylint: disable=import-outside-toplevel
+    self.__init__(**value_source_kwargs(spec, comp_name, self)) # pylint: disable=unnecessary-dunder-call
+    return self.get_signals()
+
+  def get_signals(self):
+    """
+      Provides the variables needed to evaluate the value at run time
+      @ In, None
+      @ Out, signals, list, variable names; none by default
+    """
     return []
 
   def crosscheck(self, interaction):

@@ -15,4 +15,8 @@
     type = Unittest
     input = 'test_dispatchers.py'
   [../]
+  [./case]
+    type = Unittest
+    input = 'test_case.py'
+  [../]
 []

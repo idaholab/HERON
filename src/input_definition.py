@@ -131,7 +131,7 @@ def print_input_definition():
   print("%-START-SON-DEFINITION-%")
   print("% SON-DEFINITION is defined by rules documented at https://code.ornl.gov/neams-workbench/wasp/-/blob/master/wasphive/README.md")
 
-  emitDefinition(Cases.Case("~").get_input_specs(), level=0, occurs=None)
+  print(node_definition(Cases.Case.get_input_specs(), level=0), end='')
   print("Components{ MinOccurs=1 InputTmpl=element")
   print(node_definition(Components.Component.get_input_specs(), level=0), end='')
   print("}")

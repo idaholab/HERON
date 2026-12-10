@@ -7,7 +7,8 @@
 """
 from HERON.src.base import Base
 
-from ravenframework.utils import InputData
+from HERON.src.input_spec import Node
+from HERON.src.input_spec.raven_compat import to_raven
 
 # class for potentially dynamically-evaluated quantities
 class TransferFunc(Base):
@@ -22,8 +23,7 @@ class TransferFunc(Base):
       @ In, name, string, name for spec (tag)
       @ Out, spec, InputData, value-based spec
     """
-    spec = InputData.parameterInputFactory(name)
-    return spec
+    return to_raven(Node(name))
 
   def __init__(self):
     """
@@ -44,11 +44,14 @@ class TransferFunc(Base):
 
   def read(self, comp_name, spec):
     """
-      Used to read transfer function from XML input
+      Used to read transfer function from XML input: sets this transfer function up again from the values
+      in the input, through its constructor, so input and Python-built transfer functions are the same.
       @ In, comp_name, str, name of component that this transfer function is describing
-      @ In, spec, InputData params, input specifications
-      @ Out, needs, list, signals needed to evaluate this ValuedParam at runtime
+      @ In, spec, ParsedNode, parsed <transfer> node; RAVEN's parsed nodes also work
+      @ Out, None
     """
+    from HERON.src.input_builders.transfer_funcs import transfer_kwargs # pylint: disable=import-outside-toplevel
+    self.__init__(**transfer_kwargs(self.type, spec, comp_name, self)) # pylint: disable=unnecessary-dunder-call
 
   def check_io(self, inputs, outputs, comp_name):
     """

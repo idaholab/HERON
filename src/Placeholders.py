@@ -14,8 +14,65 @@ import importlib.util
 import HERON.src._utils as hutils
 from HERON.src.base import Base
 
-from ravenframework.utils import InputData, InputTypes
-from ravenframework.ROMExternal import ROMLoader
+from HERON.src.input_spec import data_generators
+
+
+def resolve_source(source, loc, messenger):
+  """
+    Finds the file a data source names. A leading %HERON%, %FARM%, or %HERON_DATA% is replaced by that
+    location; any other path is taken relative to the input file directory, then as given (absolute, or
+    relative to the working directory). Does not check that the file exists; a relative path found neither way
+    is returned relative to the input file directory, so the caller's error names that location.
+    @ In, source, str, location as given by the user (the text of the data source node)
+    @ In, loc, str, directory of the HERON input file
+    @ In, messenger, Messenger, sends messages and errors (e.g. the data source's message_handler)
+    @ Out, target_file, str, absolute path to the data source file
+  """
+  if source.startswith('%HERON%'):
+    # magic word for "relative to HERON root"
+    heron_path = hutils.get_heron_loc()
+    target_file = os.path.abspath(source.replace('%HERON%', heron_path))
+  elif source.startswith('%FARM%'):
+    # magic word for "relative to FARM root"
+    farm_path = hutils.get_farm_loc()
+    target_file = os.path.abspath(source.replace('%FARM%', farm_path))
+  elif source.startswith('%HERON_DATA%'):
+    #magic word to try and find HERON data files
+    #note that this first checks for a HERON_DATA environment variable
+    heron_data = os.environ.get("HERON_DATA")
+    if heron_data is None:
+      heron_path = hutils.get_heron_loc()
+      # Look in a few places for the data directory. The first location that exists is used.
+      # The first option is within the HERON root directory. This should exist for a source
+      # code installation of HERON. The second location is where the data directory is
+      # expected to be in a standalone installation of FORCE.
+      possible_paths = ["data", "../../examples/data"]
+      for path in possible_paths:
+        path = os.path.join(heron_path, path)
+        if os.path.exists(path):
+          heron_data = path
+          break
+      else:
+        checked_paths = [os.path.join(heron_path, path) for path in possible_paths]
+        messenger.raiseAnError(IOError,"ERROR trying to find %HERON_DATA% and not found at any of [", ", ".join(checked_paths), "] and no HERON_DATA environmental variable found")
+    elif not os.path.exists(heron_data):
+      messenger.raiseAnError(IOError, "ERROR path", heron_data, "found in HERON_DATA environment variable does not seem to exist")
+    messenger.raiseADebug("HERON_DATA found at", os.path.abspath(heron_data))
+    target_file = os.path.abspath(source.replace('%HERON_DATA%', heron_data))
+  else:
+    # check absolute path
+    rel_interp = os.path.abspath(os.path.join(loc, source))
+    if os.path.isfile(rel_interp):
+      target_file = rel_interp
+    else:
+      # check absolute path
+      abs_interp = os.path.abspath(source)
+      if os.path.isfile(abs_interp):
+        target_file = abs_interp
+      else:
+        # let relative path trigger the error
+        target_file = rel_interp
+  return target_file
 
 
 class Placeholder(Base):
@@ -23,19 +80,23 @@ class Placeholder(Base):
     Objects that hold a place in the HERON workflow
     but don't hold value until converted into the RAVEN workflow.
   """
-  def __init__(self, **kwargs):
+  def __init__(self, name=None, source=None, *, loc, **kwargs):
     """
-      Constructor.
-      @ In, kwargs, dict, passthrough args
+      Constructor. Subclasses find and load the source when one is given; otherwise the object is empty
+      until read_input is called.
+      @ In, name, str, optional, identifier for this data source
+      @ In, source, str, optional, location of the source file, as in the text of its input node
+      @ In, loc, str, directory of the HERON input file; relative sources are found from here
+      @ In, kwargs, dict, passthrough args (e.g. messageHandler)
       @ Out, None
     """
     Base.__init__(self, **kwargs)
-    self.name = None         # identifier
-    self._source = None      # name of file? the signal should come from
+    self.name = name         # identifier
+    self._source = source    # name of file? the signal should come from
     self._var_names = None   # LIST of names of output variable from CSV or ARMA
     self._type = None        # source type, such as CSV, pickle, function ...
     self._target_file = None # source file to take data from
-    self._workingDir = kwargs['loc'] # where is the HERON input file?
+    self._workingDir = loc   # where is the HERON input file?
 
   @classmethod
   @abc.abstractmethod
@@ -43,7 +104,7 @@ class Placeholder(Base):
     """
       Collects input specifications for this class.
       @ In, None
-      @ Out, specs, InputData, specs
+      @ Out, specs, input_spec.Node, specs
     """
     pass
 
@@ -53,61 +114,36 @@ class Placeholder(Base):
       @ In, xml, xml.etree.ElementTree.Element, input from user
       @ Out, None
     """
-    specs = self.get_input_specs()()
-    specs.parseNode(xml)
-    self.name = specs.parameterValues['name']
-    self._source = specs.value
-    # check source exists
-    if self._source.startswith('%HERON%'):
-      # magic word for "relative to HERON root"
-      heron_path = hutils.get_heron_loc()
-      self._target_file = os.path.abspath(self._source.replace('%HERON%', heron_path))
-    elif self._source.startswith('%FARM%'):
-      # magic word for "relative to FARM root"
-      farm_path = hutils.get_farm_loc()
-      self._target_file = os.path.abspath(self._source.replace('%FARM%', farm_path))
-    elif self._source.startswith('%HERON_DATA%'):
-      #magic word to try and find HERON data files
-      #note that this first checks for a HERON_DATA environment variable
-      heron_data = os.environ.get("HERON_DATA")
-      if heron_data is None:
-        heron_path = hutils.get_heron_loc()
-        # Look in a few places for the data directory. The first location that exists is used.
-        # The first option is within the HERON root directory. This should exist for a source
-        # code installation of HERON. The second location is where the data directory is
-        # expected to be in a standalone installation of FORCE.
-        possible_paths = ["data", "../../examples/data"]
-        for path in possible_paths:
-          path = os.path.join(heron_path, path)
-          if os.path.exists(path):
-            heron_data = path
-            break
-        else:
-          checked_paths = [os.path.join(heron_path, path) for path in possible_paths]
-          self.raiseAnError(IOError,"ERROR trying to find %HERON_DATA% and not found at any of [", ", ".join(checked_paths), "] and no HERON_DATA environmental variable found")
-      elif not os.path.exists(heron_data):
-        self.raiseAnError(IOError, "ERROR path", heron_data, "found in HERON_DATA environment variable does not seem to exist")
-      self.raiseADebug("HERON_DATA found at", os.path.abspath(heron_data))
-      self._target_file = os.path.abspath(self._source.replace('%HERON_DATA%', heron_data))
-    else:
-      # check absolute path
-      rel_interp = os.path.abspath(os.path.join(self._workingDir, self._source))
-      if os.path.isfile(rel_interp):
-        self._target_file = rel_interp
-      else:
-        # check absolute path
-        abs_interp = os.path.abspath(self._source)
-        if os.path.isfile(abs_interp):
-          self._target_file = abs_interp
-        else:
-          # let relative path trigger the error
-          self._target_file = rel_interp
+    # imported here because the builders import this module
+    from HERON.src.input_builders.data_generators import data_generator_kwargs
+    specs = self.get_input_specs().parse(xml)
+    # construct in place, so reading XML and constructing from Python values run the same code
+    self.__init__(loc=self._workingDir, messageHandler=self.messageHandler, **data_generator_kwargs(specs))
+    return specs
+
+  def _configure(self):
+    """
+      Finds the source file and checks that it exists. Subclasses extend this to load or check the source.
+      Called by the constructor when a source is given, and by read_input.
+      @ In, None
+      @ Out, None
+    """
+    self._target_file = resolve_source(self._source, self._workingDir, self.message_handler)
     # check source
     if not os.path.isfile(self._target_file):
       self.raiseAnError(IOError, f'File not found for <DataGenerator><{self._type}> named "{self.name}".' +
                         f'\nLooked in: "{self._target_file}"' +
                         f'\nGiven location: "{self._source}"')
-    return specs
+
+  def _check_variables_given(self):
+    """
+      Checks that the variables to take from the source were given; the input spec requires them, but a
+      data source constructed in Python may omit them.
+      @ In, None
+      @ Out, None
+    """
+    if self._var_names is None:
+      self.raiseAnError(ValueError, f'No variables given for <DataGenerator><{self._type}> named "{self.name}".')
 
   def checkValid(self, case, components, sources):
     """
@@ -165,49 +201,37 @@ class ARMA(Placeholder):
     """
       Collects input specifications for this class.
       @ In, None
-      @ Out, specs, InputData, specs
+      @ Out, specs, input_spec.Node, specs
     """
-    specs = InputData.parameterInputFactory('ARMA', contentType=InputTypes.StringType, ordered=False, baseNode=None,
-        descr=r"""This data source is a source of synthetically-generated histories trained by RAVEN.
-              The RAVEN ARMA ROM should be trained and serialized before using it in HERON. The text
-              of this node indicates the location of the serialized ROM. This location is usually relative
-              with respect to the HERON XML input file; however, a full absolute path can be used,
-              or the path can be prepended with ``\%HERON_DATA\%'' to be relative to the HERON data directory (``HERON/data'' in the git repository, but the location of ``\%HERON_DATA\%'' can be overridden by exporting a ``HERON_DATA'' environmental variable),
-              or the path can be prepended with ``\%HERON\%'' to be relative to the installation
-              directory of HERON.""")
-    specs.addParam('name', param_type=InputTypes.StringType, required=True,
-        descr=r"""identifier for this data source in HERON and in the HERON input file. """)
-    specs.addParam('variable', param_type=InputTypes.StringListType, required=True,
-        descr=r"""provides the names of the variables from the synthetic history generators that will
-              be used in this analysis.""")
-    # TODO someday read this directly off the model instead of asking the user!
-    specs.addParam('evalMode', param_type=InputTypes.StringType, required=False,
-        descr=r"""desired sampling mode for the ARMA. See the RAVEN manual for options. \default{clustered}""")
-    return specs
+    return data_generators.ARMA
 
-  def __init__(self, **kwargs):
+  def __init__(self, name=None, source=None, variables=None, eval_mode='clustered', **kwargs):
     """
-      Constructor.
-      @ In, kwargs, dict, passthrough args
+      Constructor. If a source is given, finds the serialized ROM and checks that it exists.
+      @ In, name, str, optional, identifier for this data source
+      @ In, source, str, optional, location of the serialized ARMA ROM, as in the text of its input node
+      @ In, variables, list(str), optional, names of the synthetic history variables to use; needed with source
+      @ In, eval_mode, str, optional, ARMA evaluation style (clustered, full, truncated)
+      @ In, kwargs, dict, passthrough args (loc, messageHandler)
       @ Out, None
     """
-    Placeholder.__init__(self, **kwargs)
+    Placeholder.__init__(self, name, source, **kwargs)
     self._type = 'ARMA'
-    self._var_names = None # variables from the ARMA to use
-    self.eval_mode = None # ARMA evaluation style (clustered, full, truncated)
+    self._var_names = variables # variables from the ARMA to use
+    self.eval_mode = eval_mode # ARMA evaluation style (clustered, full, truncated)
     self.needs_multiyear = None # if not None, then this is a 1-year ARMA that needs multiyearing
     self.limit_interp = None # if not None, gives the years to limit this interpolated ROM to
+    if source is not None:
+      self._configure()
 
-  def read_input(self, xml):
+  def _configure(self):
     """
-      Sets settings from input file
-      @ In, xml, xml.etree.ElementTree.Element, input from user
+      Finds the serialized ROM and checks that it exists.
+      @ In, None
       @ Out, None
     """
-    specs = Placeholder.read_input(self, xml)
-    self._var_names = specs.parameterValues['variable']
-    self.eval_mode = specs.parameterValues.get('evalMode', 'clustered')
-    # check that the source ARMA exists
+    Placeholder._configure(self)
+    self._check_variables_given()
 
   def checkValid(self, case, components, sources):
     """
@@ -260,31 +284,24 @@ class Function(Placeholder):
     """
       Collects input specifications for this class.
       @ In, None
-      @ Out, specs, InputData, specs
+      @ Out, specs, input_spec.Node, specs
     """
-    specs = InputData.parameterInputFactory('Function', contentType=InputTypes.StringType,
-        ordered=False, baseNode=None,
-        descr=r"""This data source is a custom Python function to provide derived values.
-              Python functions have access to the variables within the dispatcher. The text
-              of this node indicates the location of the python file. This location is usually relative
-              with respect to the HERON XML input file; however, a full absolute path can be used,
-               or the path can be prepended with ``\%HERON_DATA\%'' to be relative to the HERON data directory (``HERON/data'' in the git repository, but the location of ``\%HERON_DATA\%'' can be overridden by exporting a ``HERON_DATA'' environmental variable),
-              or the path can be prepended with ``\%HERON\%'' to be relative to the installation
-              directory of HERON.""")
-    specs.addParam('name', param_type=InputTypes.StringType, required=True,
-        descr=r"""identifier for this data source in HERON and in the HERON input file. """)
-    return specs
+    return data_generators.FUNCTION
 
-  def __init__(self, **kwargs):
+  def __init__(self, name=None, source=None, **kwargs):
     """
-      Constructor.
-      @ In, kwargs, dict, passthrough args
+      Constructor. If a source is given, imports the Python module and collects its callables.
+      @ In, name, str, optional, identifier for this data source
+      @ In, source, str, optional, location of the Python (.py) file, as in the text of its input node
+      @ In, kwargs, dict, passthrough args (loc, messageHandler)
       @ Out, None
     """
-    Placeholder.__init__(self, **kwargs)
+    Placeholder.__init__(self, name, source, **kwargs)
     self._type = 'Function'
     self._module = None
     self._module_methods = {}
+    if source is not None:
+      self._configure()
 
   def __getstate__(self):
     """
@@ -307,13 +324,13 @@ class Function(Placeholder):
     self._module_methods = {}
     self._load_module()
 
-  def read_input(self, xml):
+  def _configure(self):
     """
-      Sets settings from input file
-      @ In, xml, xml.etree.ElementTree.Element, input from user
+      Finds the Python module, checks that it exists, and imports it.
+      @ In, None
       @ Out, None
     """
-    Placeholder.read_input(self, xml)
+    Placeholder._configure(self)
     # TODO do we need to set the var_names? self._var_names = _var_names
     self._load_module()
 
@@ -396,39 +413,35 @@ class ROM(Placeholder):
     """
       Collects input specifications for this class.
       @ In, None
-      @ Out, specs, InputData, specs
+      @ Out, specs, input_spec.Node, specs
     """
-    specs = InputData.parameterInputFactory('ROM', contentType=InputTypes.StringType,
-        ordered=False, baseNode=None,
-        descr=r"""This data source is a trained RAVEN ROM to provide derived values.
-              Variables within the dispatcher act as sources for the ROM inputs. The text
-              of this node indicates the location of the serialized ROM. This location is usually
-              relative with respect to the HERON XML input file; however, a full absolute path can
-              be used, or the path can be prepended with ``\%HERON\%'' to be relative to the
-              installation directory of HERON.""")
-    specs.addParam('name', param_type=InputTypes.StringType, required=True,
-        descr=r"""identifier for this data source in HERON and in the HERON input file. """)
-    return specs
+    return data_generators.ROM
 
-  def __init__(self, **kwargs):
+  def __init__(self, name=None, source=None, **kwargs):
     """
-      Constructor.
-      @ In, kwargs, dict, passthrough args
+      Constructor. If a source is given, loads the serialized ROM (requires RAVEN).
+      @ In, name, str, optional, identifier for this data source
+      @ In, source, str, optional, location of the serialized RAVEN ROM, as in the text of its input node
+      @ In, kwargs, dict, passthrough args (loc, messageHandler)
       @ Out, None
     """
-    super().__init__(**kwargs)
+    super().__init__(name, source, **kwargs)
     self._type = 'ROM'
     self._rom = None          # actual unpickled instance of ROM
     self._rom_location = None # string path to ROM
+    if source is not None:
+      self._configure()
 
-  def read_input(self, xml):
+  def _configure(self):
     """
-      Sets settings from input file
-      @ In, xml, xml.etree.ElementTree.Element, input from user
+      Finds the serialized ROM, checks that it exists, and loads it.
+      @ In, None
       @ Out, None
     """
-    super().read_input(xml)
-
+    super()._configure()
+    # imported here so this module can be imported without RAVEN; only loading a ROM needs it
+    hutils.ensure_raven_on_path(required=True)
+    from ravenframework.ROMExternal import ROMLoader
     self._runner = ROMLoader(self._target_file)
     # TODO is this serializable? or get/set state for this?
 
@@ -452,63 +465,37 @@ class CSV(Placeholder):
     """
       Collects input specifications for this class.
       @ In, None
-      @ Out, specs, InputData, specs
+      @ Out, specs, input_spec.Node, specs
     """
-    specs = InputData.parameterInputFactory(
-      "CSV",
-      contentType=InputTypes.StringType,
-      ordered=False,
-      baseNode=None,
-      descr="""This data source is a static comma separated values (CSV) file.
-               The text of this node indicates the location of the CSV file.
-               This location is usually relative with respect to the HERON XML input file;
-               however, a full absolute path can be used, or the path can be prepended
-               with ``\%HERON\%'' to be relative to the installation directory of HERON.
-               It is expected that variables contained in this file are defined as headers
-               in the first row."""
-    )
+    return data_generators.CSV
 
-    specs.addParam(
-      "name",
-      param_type=InputTypes.StringType,
-      required=True,
-      descr="""identifier for this data source in HERON and in the HERON input file.""",
-    )
-
-    specs.addParam(
-      'variable',
-      param_type=InputTypes.StringListType,
-      required=True,
-      descr="""provides the names of the variables found in the CSV file
-               and will be used in the workflow. Please note that all CSV files
-               used in HERON for the purpose of input data must contain a variable
-               titled ``RAVEN_sample_ID''. This variable can be a column of constant
-               values (i.e., 0 or 1). This variable is unlikely to be used in the workflow
-               but is required by RAVEN.""",
-    )
-    return specs
-
-  def __init__(self, **kwargs):
+  def __init__(self, name=None, source=None, variables=None, **kwargs):
     """
-      Constructor
-      @ In, kwargs, dict, passthrough args
+      Constructor. If a source is given, finds the CSV file and checks that it has the requested variables.
+      @ In, name, str, optional, identifier for this data source
+      @ In, source, str, optional, location of the CSV file, as in the text of its input node
+      @ In, variables, list(str), optional, names of the CSV columns to use; needed with source
+      @ In, kwargs, dict, passthrough args (loc, messageHandler)
       @ Out, None
     """
-    super().__init__(**kwargs)
+    super().__init__(name, source, **kwargs)
     self._type = 'CSV'
+    self._var_names = variables
     self._data = None
     self.eval_mode = "full"
     self.needs_multiyear = 1
     self.limit_interp = 1
+    if source is not None:
+      self._configure()
 
-  def read_input(self, xml):
+  def _configure(self):
     """
-      Sets settings from input file.
-      @ In, xml, xml.etree.ElementTree.Element, input from user.
+      Finds the CSV file, checks that it exists, and checks that its header has the requested variables.
+      @ In, None
       @ Out, None
     """
-    specs = super().read_input(xml)
-    self._var_names = specs.parameterValues['variable']
+    super()._configure()
+    self._check_variables_given()
     with open(self._target_file, 'r', encoding='utf-8-sig') as f:
       headers = list(s.strip() for s in f.readline().split(','))
     for var in self._var_names:

@@ -1,0 +1,26 @@
+[Tests]
+  [./data_generators]
+    type = Unittest
+    input = 'test_data_generators.py'
+  [../]
+  [./values_economics]
+    type = Unittest
+    input = 'test_values_economics.py'
+  [../]
+  [./components]
+    type = Unittest
+    input = 'test_components.py'
+  [../]
+  [./dispatchers]
+    type = Unittest
+    input = 'test_dispatchers.py'
+  [../]
+  [./case]
+    type = Unittest
+    input = 'test_case.py'
+  [../]
+  [./root_and_loader]
+    type = Unittest
+    input = 'test_root_and_loader.py'
+  [../]
+[]

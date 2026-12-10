@@ -5,7 +5,8 @@
   Custom user-defined dynamically-evaluated quantities
 """
 from .ValuedParam import ValuedParam
-from ravenframework.utils import InputData, InputTypes
+from HERON.src.input_spec.raven_compat import to_raven
+from HERON.src.input_spec.valued_params import FUNCTION
 
 # class for custom dynamically-evaluated quantities
 class Function(ValuedParam):
@@ -20,38 +21,26 @@ class Function(ValuedParam):
       @ In, None
       @ Out, spec, InputData, value-based spec
     """
-    spec = InputData.parameterInputFactory('Function', contentType=InputTypes.StringType,
-        descr=r"""indicates this value should be taken from a Python function, as described
-        in the \xmlNode{DataGenerators} node.""")
-    spec.addParam('method', param_type=InputTypes.StringType,
-        descr=r"""the name of the \xmlNode{DataGenerator} from which this value should be taken.""")
-    return spec
+    return to_raven(FUNCTION)
 
-  def __init__(self):
+  def __init__(self, source=None, method=None):
     """
       Constructor.
-      @ In, None
+      @ In, source, str, optional, name of the Function in <DataGenerators>
+      @ In, method, str, optional, name of the method in its module that gives the value
       @ Out, None
     """
     super().__init__()
-    self._method_name = None # name of the method within the module
+    self._method_name = method # name of the method within the module
     self._source_kind = 'Function'
+    self._source_name = source
 
-  def read(self, comp_name, spec, mode, alias_dict=None):
+  def get_signals(self):
     """
-      Used to read valued param from XML input
-      @ In, comp_name, str, name of component that this valued param will be attached to; only used for print messages
-      @ In, spec, InputData params, input specifications
-      @ In, mode, type of simulation calculation
-      @ In, alias_dict, dict, optional, aliases to use for variable naming
-      @ Out, needs, list, signals needed to evaluate this ValuedParam at runtime
+      Provides the variables needed to evaluate the value at run time
+      @ In, None
+      @ Out, signals, list, the method name
     """
-    super().read(comp_name, spec, mode, alias_dict=None)
-    # aliases get used to convert variable names, notably for the cashflow's "capacity"
-    if alias_dict is None:
-      alias_dict = {}
-    self._source_name = spec.value
-    self._method_name = spec.parameterValues['method']
     return [self._method_name]
 
   def evaluate(self, inputs, target_var=None, aliases=None, custom_input=None):

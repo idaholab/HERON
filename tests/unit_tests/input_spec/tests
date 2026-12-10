@@ -1,0 +1,22 @@
+[Tests]
+  [./spec]
+    type = Unittest
+    input = 'test_spec.py'
+  [../]
+  [./documentation]
+    type = Unittest
+    input = 'test_documentation.py'
+  [../]
+  [./test_info]
+    type = Unittest
+    input = 'test_test_info.py'
+  [../]
+  [./spec_types]
+    type = Unittest
+    input = 'test_spec_types.py'
+  [../]
+  [./valued_params]
+    type = Unittest
+    input = 'test_valued_params.py'
+  [../]
+[]

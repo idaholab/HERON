@@ -10,7 +10,8 @@ import numpy as np
 from HERON.src import ValuedParams
 from HERON.src.ValuedParamHandler import ValuedParamHandler
 
-from ravenframework.utils import InputData, InputTypes
+from HERON.src.input_spec.economics import ECONOMICS, CASH_FLOW
+from HERON.src.input_spec.raven_compat import to_raven
 
 
 class CashFlowUser:
@@ -49,6 +50,14 @@ class CashFlowUser:
     """
     self._economics = CashFlowGroup(self)
     self._economics.read_input(specs)
+
+  def set_economics(self, economics):
+    """
+      Sets the cash flows of this cash flow user
+      @ In, economics, CashFlowGroup, cash flows for this cash flow user
+      @ Out, None
+    """
+    self._economics = economics
 
   def get_cashflows(self):
     """
@@ -107,27 +116,21 @@ class CashFlowGroup:
       @ In, None
       @ Out, input_specs, InputData, specs
     """
-    specs = InputData.parameterInputFactory('economics', ordered=False, baseNode=None,
-        descr=r"""this node is where all the economic information about this
-              component is placed.""")
-    specs.addSub(InputData.parameterInputFactory('lifetime', contentType=InputTypes.IntegerType,
-        descr=r"""indicates the number of \emph{cycles} (often \emph{years}) this unit is expected
-              to operate before replacement. Replacement is represented as overnight capital cost
-              in the year the component is replaced."""))
-    cf = CashFlow.get_input_specs()
-    specs.addSub(cf)
-    return specs
+    # declared in input_spec.economics
+    return to_raven(ECONOMICS)
 
-  def __init__(self, component):
+  def __init__(self, component, lifetime=None, cash_flows=None):
     """
       Constructor.
       @ In, component, CashFlowUser instance, object to which this group belongs
+      @ In, lifetime, int, optional, number of cycles the component operates before replacement
+      @ In, cash_flows, list(CashFlow), optional, cash flows of the component
       @ Out, None
     """
     self.name = component.name
     self._component = component # component this one
-    self._lifetime = None # lifetime of the component
-    self._cash_flows = []
+    self._lifetime = lifetime # lifetime of the component
+    self._cash_flows = [] if cash_flows is None else list(cash_flows)
 
   def read_input(self, source, xml=False):
     """
@@ -142,14 +145,8 @@ class CashFlowGroup:
       specs.parseNode(source)
     else:
       specs = source
-    # read in specs
-    for item in specs.subparts:
-      if item.getName() == 'lifetime':
-        self._lifetime = item.value
-      elif item.getName() == 'CashFlow':
-        new = CashFlow(component=self._component)
-        new.read_input(item)
-        self._cash_flows.append(new)
+    from HERON.src.input_builders.economics import cash_flow_group_kwargs # pylint: disable=import-outside-toplevel
+    self.__init__(self._component, **cash_flow_group_kwargs(specs, self._component)) # pylint: disable=unnecessary-dunder-call
 
   def get_crossrefs(self):
     """
@@ -278,99 +275,28 @@ class CashFlow:
       @ In, None
       @ Out, input_specs, InputData, specs
     """
-    cf = InputData.parameterInputFactory('CashFlow')
-    cf.description = r"""node for defining a CashFlow for a particular Component.
-    This HERON CashFlow will be used to generate a TEAL CashFlow from RAVEN's TEAL plugin.
-    Note a CashFlow generally takes the form $C = \alpha \left(\frac{D}{D'}\right)^x$,
-    aggregated depending on the \xmlAttr{type}. For more information,
-    see the TEAL plugin for RAVEN."""
+    # declared in input_spec.economics
+    return to_raven(CASH_FLOW)
 
-    cf.addParam('name', param_type=InputTypes.StringType, required=True,
-                descr=r"""the name by which this CashFlow will be identified as
-                part of this component. The general name is prefixed by the component
-                name, such as ComponentName$\vert$CashFlowName. """)
-
-    cf_type_enum = InputTypes.makeEnumType('CFType', 'CFType', ['one-time', 'repeating'])
-    cf.addParam('type', param_type=cf_type_enum, required=True,
-                descr=r"""the type of CashFlow to calculate. \xmlString{one-time}
-                is suitable for capital expenditure CashFlows, while \xmlString{repeating}
-                is used for repeating costs such as operations and maintenance
-                (fixed or variable), market sales, or similar.""")
-
-    cf.addParam('taxable', param_type=InputTypes.BoolType, required=True,
-                descr=r"""determines whether this CashFlow is taxed every cycle.""")
-
-    cf.addParam('inflation', param_type=InputTypes.StringType, required=True,
-                descr=r"""determines how inflation affects this CashFlow every cycle.
-                See the CashFlow submodule of RAVEN.""")
-
-    cf.addParam('mult_target', param_type=InputTypes.BoolType, required=False,
-                descr=r"""\WARNING{DEPRECATED} indicates whether this parameter should be
-                a target of the multiplication factor for NPV matching analyses.
-                This parameter is no longer operational. Specifying it in an input
-                file does nothing. To access the equivalent feature users should
-                now specify within the desired Cash Flow: under the ``reference price''
-                node a ``levelized cost'' subnode.""")
-
-    cf.addParam('npv_exempt', param_type=InputTypes.BoolType, required=False, default=False,
-                descr=r"""indicates whether this CashFlow should be exempt from
-                Net Present Value (NPV) calculations. Setting this parameter to
-                ``True'' will allow the CashFlow to be used within the dispatch
-                optimization, but will be left out of the finanical computations.
-                Thus, users can leverage this feature to motivate the dispatch
-                optimization without affecting the financial results. \WARNING{WARNING}:
-                this is an advanced feature that changes the interpretations of
-                the results typically generated by HERON. Use with caution!""")
-
-    period_enum = InputTypes.makeEnumType('period_opts', 'period_opts', ['hour', 'year'])
-    cf.addParam('period', param_type=period_enum, required=False,
-                descr=r"""for a \xmlNode{CashFlow} with \xmlAttr{type} \xmlString{repeating},
-                indicates whether the CashFlow repeats every time step (\xmlString{hour})
-                or every cycle (\xmlString{year})). Generally, CashFlows such as fixed
-                operations and maintenance costs are per-cycle, whereas variable costs
-                such as fuel and maintenance as well as sales are repeated every time step.""")
-
-    descr = r"""indicates the main driver for this CashFlow, such as the number of units sold
-            or the size of the constructed unit. Corresponds to $D$ in the CashFlow equation."""
-    driver = ValuedParams.factory.make_input_specs('driver', descr=descr, kind='post-dispatch')
-    cf.addSub(driver)
-
-    descr = r"""indicates the cash value of the reference number of units sold.
-            corresponds to $\alpha$ in the CashFlow equation. If \xmlNode{reference_driver}
-            is 1, then this is the price-per-unit for the CashFlow."""
-    reference_price = ValuedParams.factory.make_input_specs('reference_price', descr=descr, kind='post-dispatch')
-
-    levelized_cost = InputData.parameterInputFactory(
-      'levelized_cost', strictMode=True,
-      descr=r"""indicates whether HERON and TEAL are meant to solve for the levelized price related to this cashflow."""
-    )
-
-    reference_price.addSub(levelized_cost)
-    cf.addSub(reference_price)
-
-    descr = r"""determines the number of units sold to which the \xmlNode{reference_price}
-            refers. Corresponds to $\prime D$ in the CashFlow equation. """
-    reference_driver = ValuedParams.factory.make_input_specs('reference_driver', descr=descr, kind='post-dispatch')
-    cf.addSub(reference_driver)
-
-    descr = r"""determines the scaling factor for this CashFlow. Corresponds to $x$ in the CashFlow
-            equation. If $x$ is less than one, the per-unit price decreases as the units sold increases
-            above the \xmlNode{reference_driver}, and vice versa."""
-    x = ValuedParams.factory.make_input_specs('scaling_factor_x', descr=descr, kind='post-dispatch')
-    cf.addSub(x)
-
-    depreciate = InputData.parameterInputFactory('depreciate', contentType=InputTypes.IntegerType)
-    depreciate.descr = r"""indicates the number of cycles over which this CashFlow should be depreciated.
-                       Depreciation schemes are assumed to be MACRS and available cycles are listed
-                       in the CashFlow submodule of RAVEN."""
-    cf.addSub(depreciate)
-
-    return cf
-
-  def __init__(self, component):
+  def __init__(self, component, name=None, cf_type=None, taxable=None, inflation=None, driver=None,
+               alpha=None, reference=None, scale=None, levelized=None, npv_exempt=False, period='hour',
+               depreciate=None):
     """
-      Constructor
+      Constructor. With a name, the cash flow is complete: values not given take their defaults (alpha 1
+      when levelized; reference and scale 1). Without one, it is empty, to be filled by read_input.
       @ In, component, CashFlowUser instance, cash flow user to which this cash flow belongs
+      @ In, name, str, optional, name of the cash flow
+      @ In, cf_type, str, optional, 'one-time' or 'repeating'
+      @ In, taxable, bool, optional, whether the cash flow is taxed
+      @ In, inflation, str, optional, how inflation applies (see TEAL)
+      @ In, driver, ValuedParamHandler, optional, quantity sold, D; required with a name
+      @ In, alpha, ValuedParamHandler, optional, reference price, a; may be left out when levelized
+      @ In, reference, ValuedParamHandler, optional, reference driver, D'
+      @ In, scale, ValuedParamHandler, optional, scaling factor, x
+      @ In, levelized, bool, optional, if True HERON solves for the levelized price of this cash flow
+      @ In, npv_exempt, bool, optional, if True the cash flow is left out of the NPV
+      @ In, period, str, optional, 'hour' or 'year', how often a repeating cash flow repeats
+      @ In, depreciate, int, optional, number of cycles to depreciate over (MACRS)
       @ Out, None
     """
     # assert component is not None # TODO is this necessary? What if it's not a component-based cash flow?
@@ -392,73 +318,67 @@ class CashFlow:
     # other members
     self._signals = set()     # variable values needed for this cash flow
     self._crossrefs = defaultdict(dict)
+    if name is not None:
+      self._configure(name, cf_type, taxable, inflation, period, npv_exempt, depreciate, levelized,
+                      [('_driver', driver), ('_alpha', alpha), ('_reference', reference), ('_scale', scale)])
+
+  def _configure(self, name, cf_type, taxable, inflation, period, npv_exempt, depreciate, levelized, values):
+    """
+      Sets the cash flow's values and fills in defaults, as reading the input did
+      @ In, name, str, name of the cash flow
+      @ In, cf_type, str, 'one-time' or 'repeating'
+      @ In, taxable, bool, whether the cash flow is taxed
+      @ In, inflation, str, how inflation applies
+      @ In, period, str, how often a repeating cash flow repeats
+      @ In, npv_exempt, bool, whether the cash flow is left out of the NPV
+      @ In, depreciate, int or None, number of cycles to depreciate over
+      @ In, levelized, bool, whether HERON solves for the levelized price
+      @ In, values, list(tuple(str, ValuedParamHandler or None)), (member, value) for each equation
+        value; given values are linked in this order, so give them in input order
+      @ Out, None
+    """
+    self.name = name
+    self._taxable = taxable
+    self._inflation = inflation
+    self._type = cf_type
+    self._period = period
+    self._npv_exempt = npv_exempt
+    for member, vp in values:
+      if vp is not None:
+        self._set_vp(member, vp)
+    self._depreciate = depreciate
+    # resolve levelized cost
+    self._mult_target = bool(levelized)
+    # user asked to find Time Invariant levelized cost
+    if self._alpha is None and levelized:
+      self._set_fixed_param('_alpha', 1)
+    # driver is required!
+    if self._driver is None:
+      raise IOError(f'No <driver> node provided for CashFlow {self.name}!')
+    # defaults
+    for member in ['_reference', '_scale']:
+      if getattr(self, member) is None:
+        # TODO raise a warning?
+        self._set_fixed_param(member, 1)
 
   def read_input(self, item):
     """
       Sets settings from input file
-      @ In, item, InputData.ParameterInput, parsed specs from user
+      @ In, item, ParsedNode, parsed <CashFlow>; RAVEN's parsed nodes also work
       @ Out, None
     """
-    self.name = item.parameterValues['name']
-    # handle type directly here momentarily
-    self._taxable = item.parameterValues['taxable']
-    self._inflation = item.parameterValues['inflation']
-    self._type = item.parameterValues['type']
-    self._period = item.parameterValues.get('period', 'hour')
-    self._npv_exempt = item.parameterValues.get('npv_exempt', False)
-    # the remainder of the entries are ValuedParams, so they'll be evaluated as-needed
-    for sub in item.subparts:
-      if sub.getName() == 'driver':
-        self._set_valued_param('_driver', sub)
-      elif sub.getName() == 'reference_price':
-        price_is_levelized = self.set_reference_price(sub) # setting "_alpha" here
-      elif sub.getName() == 'reference_driver':
-        self._set_valued_param('_reference', sub)
-      elif sub.getName() == 'scaling_factor_x':
-        self._set_valued_param('_scale', sub)
-      elif sub.getName() == 'depreciate':
-        self._depreciate = sub.value
-      else:
-        raise IOError(f'Unrecognized "CashFlow" node: {sub.getName()}')
-
-    # resolve levelized cost
-    self._mult_target = price_is_levelized
-    # user asked to find Time Invariant levelized cost
-    if self._alpha is None and price_is_levelized:
-      self._set_fixed_param('_alpha', 1)
-
-    # driver is required!
-    if self._driver is None:
-      raise IOError(f'No <driver> node provided for CashFlow {self.name}!')
-
-    # defaults
-    var_names = ['_reference', '_scale']
-    for name in var_names:
-      if getattr(self, name) is None:
-        # TODO raise a warning?
-        self._set_fixed_param(name, 1)
-
-  def set_reference_price(self, node):
-    """
-      Sets the reference_price attribute based on given ValuedParam or if Levelized Cost
-      @ In, node, InputParams.ParameterInput, reference_price head node
-      @ Out, price_is_levelized, bool, are we computing levelized cost for this cashflow?
-    """
-    levelized_cost = False
-    for sub in node.subparts:
-      if sub.name == 'levelized_cost':
-        levelized_cost = True
-        __ = node.popSub('levelized_cost')
-
-    try:
-      self._set_valued_param('_alpha', node)
-    except AttributeError as e:
-      if levelized_cost:
-        self._set_fixed_param('_alpha', 1)
-      else:
-        raise IOError(f'No <reference_price> node provided for CashFlow {self.name}!') from e
-    price_is_levelized = bool(levelized_cost)
-    return price_is_levelized
+    from HERON.src.input_builders.economics import cash_flow_kwargs # pylint: disable=import-outside-toplevel
+    kwargs = cash_flow_kwargs(item)
+    # values are linked in input order, as the reader did
+    order = [sub.getName() for sub in item.subparts]
+    tags = {'driver': 'driver', 'reference_price': 'alpha', 'reference_driver': 'reference', 'scaling_factor_x': 'scale'}
+    values = [(f'_{tags[tag]}', kwargs.pop(tags[tag], None)) for tag in order if tag in tags]
+    for argument in tags.values():
+      kwargs.pop(argument, None)
+    self.__init__(self._component) # pylint: disable=unnecessary-dunder-call
+    self._configure(kwargs.pop('name'), kwargs.pop('cf_type'), kwargs.pop('taxable'), kwargs.pop('inflation'),
+                    kwargs.pop('period', 'hour'), kwargs.pop('npv_exempt', False), kwargs.pop('depreciate', None),
+                    kwargs.pop('levelized'), values)
 
   def get_period(self):
     """
@@ -479,18 +399,17 @@ class CashFlow:
     vp.set_const_VP(value)
     setattr(self, name, vp)
 
-  def _set_valued_param(self, name, spec):
+  def _set_vp(self, name, vp):
     """
-      Utilitly method to set ValuedParam members via reading input specifications.
+      Sets a ValuedParam member and records what it needs to be evaluated.
       @ In, name, str, member variable name (e.g. self.<name>)
-      @ In, spec, InputData params, input parameters
+      @ In, vp, ValuedParamHandler, the value
       @ Out, None
     """
-    vp = ValuedParamHandler(name)
-    signal = vp.read(f'CashFlow \'{self.name}\'', spec, None) # TODO what "mode" to use?
-    self._signals.update(signal)
+    self._signals.update(vp.get_signals())
     self._crossrefs[name] = vp
     # standard alias: redirect "capacity" variable
+    # NOTE this never applies: vp is a ValuedParamHandler, never a Variable. Kept as it was.
     if isinstance(vp, ValuedParams.factory.returnClass('variable')) and vp.get_raven_var() == 'capacity':
       #NOTE: we are assuming here that capacity_factors are only applied in dispatch and
       # are not a variable in the outer optimization.

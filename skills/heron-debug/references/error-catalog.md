@@ -15,26 +15,27 @@ check that raises it.
 | Symptom | Cause and fix |
 |---------|---------------|
 | `<Case> node is missing from HERON input file!` (also `<Components>`, `<DataGenerators>`, `No <Component> nodes were found`) | Required top-level node missing or misspelled, or the root is not `<HERON>`. `input_loader.py` |
+| `Components: Unrecognized input node "X"! Allowed: [Component]` (or `Case.…`, `Components.Component.…`, `DataGenerators.…`) | A node or attribute the input specification does not allow, at the path shown. All such errors in the file are listed together. Check spelling; `<Components>` holds only `<Component>` nodes. `input_spec/` (declarations), `input_spec/spec.py` (parser) |
 | `No <mode> node was provided in the <Case> node!` | Add `<mode>sweep</mode>` or `<mode>opt</mode>`. `Cases.py` |
 | `No <dispatch> node was provided in the <Case> node!` | Text says `<dispatch>` but the node is `<dispatcher>` (add `<dispatcher><pyomo/></dispatcher>`). `Cases.py` |
 | `<time_discretization> node was not provided` | Add it. `Cases.py` |
-| `Invalid time discretization choices! Must specify any of the following pairs...` | Give two of `end_time`, `num_steps`, `time_interval`. `Cases.py` |
-| `<economics> node missing from component "X"!` | Every component needs `<economics>` (with `<lifetime>`). `Components.py` |
-| `Currently each Component can only have one interaction` | A component has more than one of `produces`/`stores`/`demands`. Split into two components. `Components.py` |
-| `Component "X" node <capacity> expected a ValuedParam to define its value source, but none was found! Options include: ...` | The node is empty or has an unsupported child. Add one ValuedParam. `ValuedParamHandler.py` |
-| `Only one ValuedParam type can be used per node` | Two value nodes in one slot (e.g. `fixed_value` and `sweep_values`). `ValuedParamHandler.py` |
+| `Invalid time discretization choices! Must specify any of the following pairs...` | Give two of `end_time`, `num_steps`, `time_interval`. `input_builders/case.py` |
+| `<economics> node missing from component "X"!` | Every component needs `<economics>` (with `<lifetime>`). `input_builders/components.py` |
+| `Currently each Component can only have one interaction` | A component has more than one of `produces`/`stores`/`demands`. Split into two components. `input_builders/components.py` |
+| `Component "X" node <capacity> expected a ValuedParam to define its value source, but none was found! Options include: ...` | The node is empty or has an unsupported child. Add one ValuedParam. `input_builders/valued_params.py` |
+| `Only one ValuedParam type can be used per node` | Two value nodes in one slot (e.g. `fixed_value` and `sweep_values`). `input_builders/valued_params.py` |
 | `If multiple resources are active, "capacity" requires a "resource" specified!` | Add `resource="..."` to `<capacity>` for a producer with `<consumes>`. `Components.py` |
 | `Any component that consumes a resource must have a transfer function describing the production process!` | Add `<transfer>`. `Components.py` |
 | `Transfer function for Component "X" has a mismatch with consumed and produced!` followed by lists | A resource is consumed or produced but not in the transfer function, or the reverse. The message lists which. `TransferFuncs/TransferFunc.py` |
-| `Unrecognized transfer function for component "X"` | Use `<ratio>` (or deprecated `<linear>`) or `<poly>`. `TransferFuncs/Ratio.py` |
+| `Unrecognized transfer function for component "X"` | Use `<ratio>` (or deprecated `<linear>`) or `<poly>`. `input_builders/transfer_funcs.py` |
 | `"linear" has been deprecated` (warning) | Rename `<linear>` to `<ratio>`. |
-| `Ramp limit must be (0, 1]` | `<ramp_limit>` out of range. `Components.py` |
+| `Component "X": ramp limit must be (0, 1]` | `<ramp_limit>` out of range. `Components.py` |
 | `Value for <max_charge_rate> must be greater than 0 and less than or equal to 1` (also `max_discharge_rate`) | Fractions of capacity per step. `Components.py` |
-| `Multiple storage resources given for component "X"` | A storage holds exactly one resource. |
+| `Component "X": a storage can store only one resource` | A storage holds exactly one resource. `Components.py` |
 | `Initial storage level for "X" was not provided! Defaulting to 0%.` (warning) | Informational. Add `<initial_stored>` if you need a different start (ignored while `periodic_level` is true). |
-| `No <driver> node provided for CashFlow X!` / `No <reference_price> node provided for CashFlow X!` | Both are required. `Economics.py` |
-| `Unrecognized "CashFlow" node: ...` | A child node that is not part of CashFlow. Check spelling. `Economics.py` |
-| `Unrecognized DataGenerator: ...` | Use `ARMA`, `CSV`, `Function`, or `ROM`. `input_loader.py` |
+| `No <driver> node provided for CashFlow X!` / `No <reference_price> node provided for CashFlow X!` | Both are required. `input_builders/economics.py` |
+| `Unrecognized "CashFlow" node: ...` | A child node that is not part of CashFlow. Check spelling. `input_builders/economics.py` |
+| `DataGenerators: Unrecognized input node "X"!` (or `Unrecognized DataGenerator: ...`) | Use `ARMA`, `CSV`, `Function`, or `ROM`. `input_spec/root.py`, `input_builders/data_generators.py` |
 | `Multiple sources in <DataGenerators> node specify values for variables [...]` | Two generators list the same `variable`. Each variable may appear once. `input_loader.py` |
 | `Requested source "X" for component "Y" was not found!` | The text of a `<ARMA>`/`<CSV>`/`<Function>`/`<ROM>` value does not match any generator `name`. `input_loader.py` |
 | `File not found for <DataGenerator><TYPE> named "X". Looked in: ... Given location: ...` | Path wrong. See path rules in `../heron/references/spec/data-generators.md`. `Placeholders.py` |

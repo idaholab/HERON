@@ -10,22 +10,18 @@ import numpy as np
 from HERON.src.base import Base
 from HERON.src.Economics import CashFlowUser
 from HERON.src.ValuedParams import factory as vp_factory
-from HERON.src.TransferFuncs import factory as tf_factory
 from HERON.src.ValuedParamHandler import ValuedParamHandler
+from HERON.src.input_spec import components as component_specs
 
-from ravenframework.utils import InputData, InputTypes
-
-# TODO can we use EntityFactory from RAVEN?
 def factory(xml, method='sweep'):
   """
-    Tool for constructing compnents without the input_loader
-    TODO can this be set up so the input_loader calls it instead of the methods directly?
+    Tool for constructing components from XML without the input_loader
     @ In, xml, ET.Element, node from which to read component settings
-    @ In, method, string, optional, operational mode for case
+    @ In, method, string, optional, unused (the case mode no longer affects reading a component)
     @ Out, comp, Component instance, component constructed
   """
-  comp = Component()
-  comp.read_input(xml, method)
+  from HERON.src.input_builders.components import build_component # pylint: disable=import-outside-toplevel
+  comp = build_component(component_specs.COMPONENT.parse(xml))
   comp.finalize_init()
   return comp
 
@@ -39,40 +35,39 @@ class Component(Base, CashFlowUser):
     """
       Collects input specifications for this class.
       @ In, None
-      @ Out, input_specs, InputData, specs
+      @ Out, input_specs, Node, specs
     """
-    input_specs = InputData.parameterInputFactory('Component', ordered=False, baseNode=None,
-        descr=r"""defines a component as an element of the grid system. Components are defined by the action they
-              perform such as \xmlNode{produces} or \xmlNode{consumes}; see details below.""")
-    input_specs.addParam('name', param_type=InputTypes.StringType, required=True,
-        descr=r"""identifier for the component. This identifier will be used to generate variables
-              and relate signals to this component throughout the HERON analysis.""")
-    # production
-    ## this unit may be able to make stuff, possibly from other stuff
-    input_specs.addSub(Producer.get_input_specs())
-    # storage
-    ## this unit may be able to store stuff
-    input_specs.addSub(Storage.get_input_specs())
-    # demands
-    ## this unit may have a certain demand that must be met
-    input_specs.addSub(Demand.get_input_specs())
-    # this unit probably has some economics
-    input_specs = CashFlowUser.get_input_specs(input_specs)
-    return input_specs
+    # declared in input_spec.components
+    return component_specs.COMPONENT
 
-  def __init__(self, **kwargs):
+  def __init__(self, name=None, interaction=None, **kwargs):
     """
-      Constructor
-      @ In, kwargs, dict, optional, arguments to pass to other constructors
+      Constructor. The economics are given afterward with set_economics, since the cash flows refer to the
+      component.
+      @ In, name, str, optional, name of the component
+      @ In, interaction, Interaction, optional, what the component does (a Producer, Storage, or Demand)
+      @ In, kwargs, dict, optional, arguments to pass to other constructors (e.g. messageHandler)
       @ Out, None
     """
     Base.__init__(self, **kwargs)
     CashFlowUser.__init__(self)
-    self.name = None
+    self.name = name
     self._produces = []
     self._stores = []
     self._demands = []
     self.levelized_meta = {}
+    if name is not None:
+      self.raiseADebug(f'Loading component "{self.name}"')
+    if interaction is not None:
+      match interaction:
+        case Producer():
+          self._produces.append(interaction)
+        case Storage():
+          self._stores.append(interaction)
+        case Demand():
+          self._demands.append(interaction)
+        case _:
+          raise TypeError(f'Component "{name}": interaction must be a Producer, Storage, or Demand, not {type(interaction).__name__}')
 
   def __repr__(self):
     """
@@ -82,47 +77,15 @@ class Component(Base, CashFlowUser):
     """
     return f'<HERON Component "{self.name}">'
 
-  def read_input(self, xml, mode):
+  def read_input(self, xml, mode=None):
     """
       Sets settings from input file
       @ In, xml, xml.etree.ElementTree.Element, input from user
-      @ In, mode, string, case mode to operate in (e.g. 'sweep' or 'opt')
+      @ In, mode, string, optional, unused (the case mode no longer affects reading a component)
       @ Out, None
     """
-    # get specs for allowable inputs
-    specs = self.get_input_specs()()
-    specs.parseNode(xml)
-    self.name = specs.parameterValues['name']
-    self.raiseADebug(f'Loading component "{self.name}"')
-    for item in specs.subparts:
-      if self.get_interaction() and item.getName() in ['produces', 'stores', 'demands']:
-        self.raiseAnError(NotImplementedError, f'Currently each Component can only have one interaction (produces, stores, demands)! Check Component "{self.name}"')
-      # read in producers
-      if item.getName() == 'produces':
-        prod = Producer(messageHandler=self.messageHandler)
-        try:
-          prod.read_input(item, mode, self.name)
-        except IOError as e:
-          self.raiseAWarning(f'Errors while reading component "{self.name}"!')
-          raise e
-        self._produces.append(prod)
-      # read in storages
-      elif item.getName() == 'stores':
-        store = Storage(messageHandler=self.messageHandler)
-        store.read_input(item, mode, self.name)
-        self._stores.append(store)
-      # read in demands
-      elif item.getName() == 'demands':
-        demand = Demand(messageHandler=self.messageHandler)
-        demand.read_input(item, mode, self.name)
-        self._demands.append(demand)
-      # read in economics
-      elif item.getName() == 'economics':
-        econ_node = item # need to read AFTER the interactions!
-    # after looping over nodes, finish up
-    if econ_node is None:
-      self.raiseAnError(IOError, f'<economics> node missing from component "{self.name}"!')
-    CashFlowUser.read_input(self, econ_node)
+    from HERON.src.input_builders.components import build_component # pylint: disable=import-outside-toplevel
+    build_component(component_specs.COMPONENT.parse(xml), component=self)
 
   def finalize_init(self):
     """
@@ -347,58 +310,23 @@ class Interaction(Base):
     """
       Collects input specifications for this class.
       @ In, None
-      @ Out, input_specs, InputData, specs
+      @ Out, input_specs, Node, specs
     """
-    if cls.tag == 'produces':
-      desc = r"""indicates that this component produces one or more resources by consuming other resources."""
-      resource_desc = r"""the resource produced by this component's activity."""
-    elif cls.tag == 'stores':
-      desc = r"""indicates that this component stores one resource, potentially absorbing or providing that resource."""
-      resource_desc = r"""the resource stored by this component."""
-    elif cls.tag == "demands":
-      desc = r"""indicates that this component exclusively consumes a resource."""
-      resource_desc = r"""the resource consumed by this component."""
-    specs = InputData.parameterInputFactory(cls.tag, ordered=False, descr=desc)
-    specs.addParam('resource', param_type=InputTypes.StringListType, required=True,
-        descr=resource_desc)
-    dispatch_opts = InputTypes.makeEnumType('dispatch_opts', 'dispatch_opts', ['fixed', 'independent', 'dependent'])
-    specs.addParam('dispatch', param_type=dispatch_opts,
-        descr=r"""describes the way this component should be dispatched, or its flexibility.
-              \texttt{fixed} indicates the component always fully dispatched at its maximum level.
-              \texttt{independent} indicates the component is fully dispatchable by the dispatch optimization algorithm.
-              \texttt{dependent} indicates that while this component is not directly controllable by the dispatch
-              algorithm, it can however be flexibly dispatched in response to other units changing dispatch level.
-              For example, when attempting to increase profitability, the \texttt{fixed} components are not adjustable,
-              but the \texttt{independent} components can be adjusted to attempt to improve the economic metric.
-              In response to the \texttt{independent} component adjustment, the \texttt{dependent} components
-              may respond to balance the resource usage from the changing behavior of other components.""")
+    # declared in input_spec.components
+    return {'produces': component_specs.PRODUCES, 'stores': component_specs.STORES,
+            'demands': component_specs.DEMANDS}[cls.tag]
 
-    descr = r"""the maximum value at which this component can act, in units corresponding to the indicated resource. """
-    cap = vp_factory.make_input_specs('capacity', descr=descr)
-    cap.addParam('resource', param_type=InputTypes.StringType,
-        descr=r"""indicates the resource that defines the capacity of this component's operation. For example,
-              if a component consumes steam and electricity to produce hydrogen, the capacity of the component
-              can be defined by the maximum steam consumable, maximum electricity consumable, or maximum
-              hydrogen producable. Any choice should be nominally equivalent, but determines the units
-              of the value of this node.""")
-    specs.addSub(cap)
-
-    descr = r"""the actual value at which this component can act, as a unitless fraction of total rated capacity.
-            Note that these factors are applied within the dispatch optimization; we assume that the capacity factor
-            is not a variable in the outer optimization."""
-    capfactor = vp_factory.make_input_specs('capacity_factor', descr=descr, allowed=['ARMA', 'CSV'])
-    specs.addSub(capfactor)
-
-    descr = r"""provides the minimum value at which this component can act, as a percentage of the installed capacity. """
-    minn = vp_factory.make_input_specs('minimum', descr=descr)
-    specs.addSub(minn)
-
-    return specs
-
-  def __init__(self, **kwargs):
+  def __init__(self, capacity=None, capacity_var=None, capacity_factor=None, minimum=None, dispatch=None, **kwargs):
     """
-      Constructor
-      @ In, kwargs, dict, arbitrary pass-through arguments
+      Constructor. The resources of the interaction are set by the subclass, which then calls _finish.
+      @ In, capacity, ValuedParamHandler, optional, upper limit of this interaction
+      @ In, capacity_var, str, optional, resource that the capacity is expressed in; if not given and the
+        interaction has one resource, that one is used
+      @ In, capacity_factor, ValuedParamHandler, optional, actual output as a fraction of the capacity
+      @ In, minimum, ValuedParamHandler, optional, lowest level at which the interaction acts, as a fraction of the capacity
+      @ In, dispatch, str, optional, 'fixed', 'independent', or 'dependent'
+      @ In, kwargs, dict, arbitrary pass-through arguments (messageHandler; comp_name, the name of the
+        component this belongs to, which the subclass uses in messages)
       @ Out, None
     """
     Base.__init__(self, **kwargs)
@@ -407,7 +335,7 @@ class Interaction(Base):
     self._capacity_factor = None        # ratio of actual output as fraction of _capacity
     self._signals = set()               # dependent signals for this interaction
     self._crossrefs = defaultdict(dict) # crossrefs objects needed (e.g. armas, etc), as {attr: {tag, name, obj})
-    self._dispatchable = None           # independent, dependent, or fixed?
+    self._dispatchable = dispatch       # independent, dependent, or fixed?
     self._minimum = None                # lowest interaction level, if dispatchable
     self.ramp_limit = None              # limiting change of production in a time step
     self.ramp_freq = None               # time steps required between production ramping events
@@ -416,45 +344,46 @@ class Interaction(Base):
                                         #   for example, {(Producer, 'capacity'): 'method'}
     self._sqrt_rte = 1.0                # sqrt of the round-trip efficiency for this interaction
     self._tracking_vars = []            # list of trackable variables for dispatch activity
+    for name, vp in (('_capacity', capacity), ('_capacity_factor', capacity_factor), ('_minimum', minimum)):
+      if vp is not None:
+        self._set_valued_param(name, vp)
+    self._capacity_var = capacity_var
 
-  def read_input(self, specs, mode, comp_name):
+  def read_input(self, specs, mode=None, comp_name=None):
     """
-      Sets settings from input file
-      @ In, specs, InputData, specs
-      @ In, mode, string, case mode to operate in (e.g. 'sweep' or 'opt')
-      @ In, comp_name, string, name of component this Interaction belongs to
+      Sets settings from input file: sets this interaction up again from the values in the input, through
+      its constructor, so input and Python-built interactions are the same.
+      @ In, specs, ParsedNode, parsed <produces>, <stores>, or <demands>; RAVEN's parsed nodes also work
+      @ In, mode, string, optional, unused (the case mode no longer affects reading)
+      @ In, comp_name, string, optional, name of component this Interaction belongs to
       @ Out, None
     """
+    from HERON.src.input_builders.components import interaction_kwargs # pylint: disable=import-outside-toplevel
     self.raiseADebug(f' ... loading interaction "{self.tag}"')
-    self._dispatchable = specs.parameterValues['dispatch']
-    for item in specs.subparts:
-      name = '_' + item.getName()
-      if name in ['_capacity', '_capacity_factor', '_minimum']:
-        # common reading for valued params
-        self._set_valued_param(name, comp_name, item, mode)
-        if name == '_capacity':
-          self._capacity_var = item.parameterValues.get('resource', None)
-    # finalize some values
+    self.__init__(messageHandler=self.messageHandler, **interaction_kwargs(specs, comp_name)) # pylint: disable=unnecessary-dunder-call
+
+  def _finish(self, comp_name):
+    """
+      Checks what the subclass has set, once it has set its resources: if no resource was given for the
+      capacity and there is only one resource, then that must be it.
+      @ In, comp_name, str, name of the component this interaction belongs to, for messages
+      @ Out, None
+    """
     resources = set(list(self.get_inputs()) + list(self.get_outputs()))
-    ## capacity: if "variable" is None and only one resource in interactions, then that must be it
     if self._capacity_var is None:
       if len(resources) == 1:
         self._capacity_var = list(resources)[0]
       else:
         self.raiseAnError(IOError, f'Component "{comp_name}": If multiple resources are active, "capacity" requires a "resource" specified!')
 
-  def _set_valued_param(self, name, comp, spec, mode):
+  def _set_valued_param(self, name, vp):
     """
       Sets up use of a ValuedParam for this interaction for the "name" attribute of this class.
       @ In, name, str, name of member of this class
-      @ In, comp, str, name of associated component
-      @ In, spec, InputParam, input specifications
-      @ In, mode, string, case mode to operate in (e.g. 'sweep' or 'opt')
+      @ In, vp, ValuedParamHandler, the value
       @ Out, None
     """
-    vp = ValuedParamHandler(name)
-    signal = vp.read(comp, spec, mode)
-    self._signals.update(signal)
+    self._signals.update(vp.get_signals())
     self._crossrefs[name] = vp
     setattr(self, name, vp)
 
@@ -678,117 +607,42 @@ class Producer(Interaction):
   """
   tag = 'produces' # node name in input file
 
-  @classmethod
-  def get_input_specs(cls):
+  def __init__(self, resource=None, consumes=None, transfer=None, ramp_limit=None, ramp_freq=None, **kwargs):
     """
-      Collects input specifications for this class.
-      @ In, None
-      @ Out, input_specs, InputData, specs
-    """
-    specs = super().get_input_specs()
-    specs.addSub(
-        InputData.parameterInputFactory(
-            'consumes',
-            contentType=InputTypes.StringListType,
-            descr=r"""The producer can either produce or consume a resource.
-                  If the producer is a consumer it must be accompanied with a transfer function to
-                  convert one source of energy to another. """
-        )
-    )
-    specs.addSub(
-        tf_factory.make_input_specs(
-            'transfer',
-            descr=r"""describes the balance between consumed and produced resources for this
-                  component.""",
-            )
-        )
-    specs.addSub(
-        InputData.parameterInputFactory(
-            'ramp_limit',
-            contentType=InputTypes.FloatType,
-            descr=r"""Limits the rate at which production can change between consecutive time steps,
-                  in either a positive or negative direction, as a percentage of this component's capacity.
-                  For example, a generator with a ramp limit of 0.10 cannot increase or decrease their
-                  generation rate by more than 10 percent of capacity in a single time interval.
-                  \default{1.0}"""
-        )
-    )
-    specs.addSub(
-        InputData.parameterInputFactory(
-            'ramp_freq',
-            contentType=InputTypes.IntegerType,
-            descr=r"""Places a limit on the number of time steps between successive production level
-                      ramping events. For example, if time steps are an hour long and the ramp frequency
-                      is set to 4, then once this component has changed production levels, 4 hours must
-                      pass before another production change can occur. Note this limit introduces binary
-                      variables and may require selection of appropriate solvers. \default{0}"""
-        )
-    )
-
-    return specs
-
-  def __init__(self, **kwargs):
-    """
-      Constructor
-      @ In, None
+      Constructor. With a resource, the producer is complete and is checked.
+      @ In, resource, str or list(str), optional, the resource(s) produced
+      @ In, consumes, str or list(str), optional, the resource(s) consumed; needs a transfer function
+      @ In, transfer, TransferFunc, optional, balance between the consumed and produced resources
+      @ In, ramp_limit, float, optional, most the production can change between time steps, as a fraction (0, 1] of the capacity
+      @ In, ramp_freq, int, optional, time steps required between production ramping events
+      @ In, kwargs, dict, optional, see Interaction (capacity, capacity_var, capacity_factor, minimum, dispatch, comp_name, messageHandler)
       @ Out, None
     """
     Interaction.__init__(self, **kwargs)
     self._produces = []     # the resource(s) produced by this interaction
     self._consumes = []     # the resource(s) consumed by this interaction
     self._tracking_vars = ['production']
-
-  def read_input(self, specs, mode, comp_name):
-    """
-      Sets settings from input file
-      @ In, specs, InputData, specs
-      @ In, mode, string, case mode to operate in (e.g. 'sweep' or 'opt')
-      @ In, comp_name, string, name of component this Interaction belongs to
-      @ Out, None
-    """
-    # specs were already checked in Component
-    Interaction.read_input(self, specs, mode, comp_name)
-    self._produces = specs.parameterValues['resource']
-    for item in specs.subparts:
-      if item.getName() == 'consumes':
-        self._consumes = item.value
-      elif item.getName() == 'transfer':
-        self._set_transfer_func('_transfer', comp_name, item)
-      elif item.getName() == 'ramp_limit':
-        self.ramp_limit = item.value
-      elif item.getName() == 'ramp_freq':
-        self.ramp_freq = item.value
-
-    # input checking
-    ## if a transfer function not given, can't be consuming a resource
-    if self._transfer is None:
-      if self._consumes:
-        self.raiseAnError(IOError, 'Any component that consumes a resource must have a transfer function describing the production process!')
-    ## transfer elements are all in IO list
-    if self._transfer is not None:
-      self._transfer.check_io(self.get_inputs(), self.get_outputs(), comp_name)
-      self._transfer.set_io_signs(self.get_inputs(), self.get_outputs())
-    ## ramp limit is (0, 1]
-    if self.ramp_limit is not None and not 0 < self.ramp_limit <= 1:
-      self.raiseAnError(IOError, f'Ramp limit must be (0, 1] but got "{self.ramp_limit}"')
-
-  def _set_transfer_func(self, name, comp, spec):
-    """
-      Sets up a Transfer Function
-      @ In, name, str, name of member of this class
-      @ In, comp, str, name of associated component
-      @ In, spec, inputparam, input specifications
-      @ Out, None
-    """
-    known = tf_factory.knownTypes()
-    found = False
-    for sub in spec.subparts:
-      if sub.getName() in known:
-        if found:
-          self.raiseAnError(IOError, f'Received multiple Transfer Functions for component "{name}"!')
-        self._transfer = tf_factory.returnInstance(sub.getName())
-        self._transfer.read(comp, spec)
-        found = True
+    self._transfer = transfer
+    self.ramp_limit = ramp_limit
+    self.ramp_freq = ramp_freq
+    if resource is not None:
+      comp_name = kwargs.get('comp_name')
+      self._produces = [resource] if isinstance(resource, str) else resource
+      if consumes is not None:
+        self._consumes = [consumes] if isinstance(consumes, str) else consumes
+      self._finish(comp_name)
+      # input checking
+      ## if a transfer function not given, can't be consuming a resource
+      if self._transfer is None:
+        if self._consumes:
+          self.raiseAnError(IOError, f'Component "{comp_name}": any component that consumes a resource must have a transfer function describing the production process!')
+      ## transfer elements are all in IO list
+      if self._transfer is not None:
+        self._transfer.check_io(self.get_inputs(), self.get_outputs(), comp_name)
+        self._transfer.set_io_signs(self.get_inputs(), self.get_outputs())
+      ## ramp limit is (0, 1]
+      if self.ramp_limit is not None and not 0 < self.ramp_limit <= 1:
+        self.raiseAnError(IOError, f'Component "{comp_name}": ramp limit must be (0, 1] but got "{self.ramp_limit}"')
 
   def get_inputs(self):
     """
@@ -831,103 +685,56 @@ class Storage(Interaction):
   """
   tag = 'stores' # node name in input file
 
-  @classmethod
-  def get_input_specs(cls):
+  def __init__(self, resource=None, initial_stored=None, periodic_level=True, strategy=None, rte=1.0,
+               max_charge_rate=None, max_discharge_rate=None, **kwargs):
     """
-      Collects input specifications for this class.
-      @ In, None
-      @ Out, input_specs, InputData, specs
-    """
-    specs = super().get_input_specs()
-    # TODO unused, please implement ... :
-    # descr = r"""the limiting charge/discharge rate of this storage. """
-    # specs.addSub(ValuedParam.get_input_specs('rate'))
-    # initial stored
-    descr=r"""indicates what percent of the storage unit is full at the start of each optimization sequence,
-              from 0 to 1. Overwritten if using periodic level conditions, in which case the initial level is
-              solved as part of the optimization, but the initial and final levels must match. \default{0.0}. """
-    sub = vp_factory.make_input_specs('initial_stored', descr=descr)
-    specs.addSub(sub)
-    # periodic level boundary condition
-    descr=r"""indicates whether the level of the storage should be required to return to its initial level
-              at the end of each modeling window. If True, replaces the \xmlNode{initial_stored} with an optimization
-              variable. If False, this increases the flexibility of the storage at the cost of potentially
-              violating conservation of resources. \default{True}. """
-    sub = InputData.parameterInputFactory('periodic_level', contentType=InputTypes.BoolType, descr=descr)
-    specs.addSub(sub)
-    # control strategy
-    descr=r"""control strategy for operating the storage. If not specified, uses a perfect foresight strategy. """
-    specs.addSub(vp_factory.make_input_specs('strategy', allowed=['Function'], descr=descr))
-    # round trip efficiency
-    descr = r"""round-trip efficiency for this component as a scalar multiplier. \default{1.0}"""
-    specs.addSub(InputData.parameterInputFactory('RTE', contentType=InputTypes.FloatType, descr=descr))
-    # max charge/discharge rates
-    descr=r"""maximum storage charge rate as a fraction of the storage capacity, from 0 to 1. \default{1.0}"""
-    specs.addSub(InputData.parameterInputFactory('max_charge_rate', contentType=InputTypes.FloatType, descr=descr))
-    descr=r"""maximum storage discharge rate as a fraction of the storage capacity, from 0 to 1. \default{1.0}"""
-    specs.addSub(InputData.parameterInputFactory('max_discharge_rate', contentType=InputTypes.FloatType, descr=descr))
-    return specs
-
-  def __init__(self, **kwargs):
-    """
-      Constructor
-      @ In, kwargs, dict, passthrough args
+      Constructor. With a resource, the storage is complete: if no initial level is given it starts empty.
+      @ In, resource, str or list(str), optional, the one resource stored
+      @ In, initial_stored, ValuedParamHandler, optional, fraction of the storage full at the start of each optimization sequence
+      @ In, periodic_level, bool, optional, whether the level must return to its initial level at the end of each window
+      @ In, strategy, ValuedParamHandler, optional, control strategy; if not given the storage has perfect foresight
+      @ In, rte, float, optional, round-trip efficiency as a multiplier
+      @ In, max_charge_rate, float, optional, maximum charge rate as a fraction (0, 1] of the capacity; no limit if not given
+      @ In, max_discharge_rate, float, optional, maximum discharge rate as a fraction [0, 1] of the capacity; no limit if not given
+      @ In, kwargs, dict, optional, see Interaction (capacity, capacity_var, capacity_factor, minimum, dispatch, comp_name, messageHandler)
       @ Out, None
     """
     Interaction.__init__(self, **kwargs)
-    self.apply_periodic_level = True # whether to apply periodic boundary conditions for the level of the storage
+    self.apply_periodic_level = periodic_level # whether to apply periodic boundary conditions for the level of the storage
     self._stores = None              # the resource stored by this interaction
     self._rate = None                # the rate at which this component can store up or discharge
     self._initial_stored = None      # how much resource does this component start with stored?
     self._strategy = None            # how to operate storage unit
     self._tracking_vars = ['level', 'charge', 'discharge'] # stored quantity, charge activity, discharge activity
-    self._max_charge_rate = None     # maximum rate storage charges at (default = 1.0 = full capacity)
-    self._max_discharge_rate = None  # maximum rate storage discharges at (default = 1.0 = full capacity)
-
-  def read_input(self, specs, mode, comp_name):
-    """
-      Sets settings from input file
-      @ In, specs, InputData, specs
-      @ In, mode, string, case mode to operate in (e.g. 'sweep' or 'opt')
-      @ In, comp_name, string, name of component this Interaction belongs to
-      @ Out, None
-    """
-    # specs were already checked in Component
-    Interaction.read_input(self, specs, mode, comp_name)
-    self._stores = specs.parameterValues['resource']
-    for item in specs.subparts:
-      if item.getName() == 'rate':
-        self._set_valued_param('_rate', comp_name, item, mode)
-      elif item.getName() == 'initial_stored':
-        self._set_valued_param('_initial_stored', comp_name, item, mode)
-      elif item.getName() == 'periodic_level':
-        self.apply_periodic_level = item.value
-      elif item.getName() == 'strategy':
-        self._set_valued_param('_strategy', comp_name, item, mode)
-      elif item.getName() == 'RTE':
-        self._sqrt_rte = np.sqrt(item.value)
-      elif item.getName() == 'max_charge_rate':
-        self._max_charge_rate = item.value
-        if self._max_charge_rate <= 0 or self._max_charge_rate > 1:
-          raise ValueError("Value for <max_charge_rate> must be greater than 0 and less than or equal to 1. "
-                           f"Received {self._max_charge_rate}.")
-      elif item.getName() == 'max_discharge_rate':
-        self._max_discharge_rate = item.value
-        if self._max_discharge_rate < 0 or self._max_discharge_rate > 1:
-          raise ValueError("Value for <max_discharge_rate> must be greater than 0 and less than or equal to 1. "
-                           f"Received {self._max_discharge_rate}.")
-    # TODO: We might want to relax this constraint. For example
-    assert len(self._stores) == 1, f'Multiple storage resources given for component "{comp_name}"'
-    self._stores = self._stores[0]
-    # checks and defaults
-    if self._initial_stored is None:
-      self.raiseAWarning(f'Initial storage level for "{comp_name}" was not provided! Defaulting to 0%.')
-      # make a fake reader node for a 0 value
-      vp = ValuedParamHandler('initial_stored')
-      vp.set_const_VP(0.0)
-      self._initial_stored = vp
-    # the capacity is limited by the stored resource.
-    self._capacity_var = self._stores
+    self._max_charge_rate = max_charge_rate       # maximum rate storage charges at (default = 1.0 = full capacity)
+    self._max_discharge_rate = max_discharge_rate # maximum rate storage discharges at (default = 1.0 = full capacity)
+    self._sqrt_rte = np.sqrt(rte)
+    comp_name = kwargs.get('comp_name')
+    if self._max_charge_rate is not None and (self._max_charge_rate <= 0 or self._max_charge_rate > 1):
+      raise ValueError(f'Component "{comp_name}": value for <max_charge_rate> must be greater than 0 and less than or equal to 1. '
+                       f'Received {self._max_charge_rate}.')
+    if self._max_discharge_rate is not None and (self._max_discharge_rate < 0 or self._max_discharge_rate > 1):
+      raise ValueError(f'Component "{comp_name}": value for <max_discharge_rate> must be greater than or equal to 0 and less than or equal to 1. '
+                       f'Received {self._max_discharge_rate}.')
+    if initial_stored is not None:
+      self._set_valued_param('_initial_stored', initial_stored)
+    if strategy is not None:
+      self._set_valued_param('_strategy', strategy)
+    if resource is not None:
+      resources = [resource] if isinstance(resource, str) else list(resource)
+      # TODO: We might want to relax this constraint. For example
+      if len(resources) != 1:
+        self.raiseAnError(IOError, f'Component "{comp_name}": a storage can store only one resource, but got {resources}!')
+      self._stores = resources[0]
+      self._finish(comp_name)
+      # checks and defaults
+      if self._initial_stored is None:
+        self.raiseAWarning(f'Initial storage level for "{comp_name}" was not provided! Defaulting to 0%.')
+        vp = ValuedParamHandler('initial_stored')
+        vp.set_const_VP(0.0)
+        self._initial_stored = vp
+      # the capacity is limited by the stored resource.
+      self._capacity_var = self._stores
 
   def get_inputs(self):
     """
@@ -1081,38 +888,19 @@ class Demand(Interaction):
   """
   tag = 'demands' # node name in input file
 
-  @classmethod
-  def get_input_specs(cls):
+  def __init__(self, resource=None, **kwargs):
     """
-      Collects input specifications for this class.
-      @ In, None
-      @ Out, input_specs, InputData, specs
-    """
-    specs = super().get_input_specs()
-    return specs
-
-  def __init__(self, **kwargs):
-    """
-      Constructor
-      @ In, kwargs, dict, arguments
+      Constructor. With a resource, the demand is complete and is checked.
+      @ In, resource, str or list(str), optional, the resource(s) demanded
+      @ In, kwargs, dict, optional, see Interaction (capacity, capacity_var, capacity_factor, minimum, dispatch, comp_name, messageHandler)
       @ Out, None
     """
     Interaction.__init__(self, **kwargs)
     self._demands = None  # the resource demanded by this interaction
     self._tracking_vars = ['production']
-
-  def read_input(self, specs, mode, comp_name):
-    """
-      Sets settings from input file
-      @ In, specs, InputData, specs
-      @ In, mode, string, case mode to operate in (e.g. 'sweep' or 'opt')
-      @ In, comp_name, string, name of component this Interaction belongs to
-      @ Out, None
-    """
-    # specs were already checked in Component
-    # must set demands first, so that "capacity" can access it
-    self._demands = specs.parameterValues['resource']
-    Interaction.read_input(self, specs, mode, comp_name)
+    if resource is not None:
+      self._demands = [resource] if isinstance(resource, str) else resource
+      self._finish(kwargs.get('comp_name'))
 
   def get_inputs(self):
     """

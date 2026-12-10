@@ -1,7 +1,7 @@
 # `<Components>` node
 
 `<Components>` holds one or more `<Component name="...">` nodes, one for each
-unit in the system. The `name` is used to build variable names throughout
+unit in the system, and nothing else (any other node is a parse error). The `name` is used to build variable names throughout
 the workflow (for example, the capacity of component `npp` is the variable
 `npp_capacity`).
 

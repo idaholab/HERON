@@ -4,11 +4,19 @@
 """
   Defines the base class ValuedParam entity.
 """
+import os
+import sys
+
 from HERON.src.base import Base
 from HERON.src.ValuedParams import Parametric
 from HERON.src.ValuedParams import factory as VPFactory
 
-from ravenframework.utils import InputData
+# ROM inputs are built from, and saved (heron.lib) under, this module's top-level name, ValuedParamHandler
+# (see input_builders.valued_params.rom_inputs), which needs HERON's src directory on the path. Importing the
+# validator factory used to put it there as a side effect, whenever Case was imported.
+_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SRC_DIR not in sys.path:
+  sys.path.append(_SRC_DIR)
 
 class ValuedParamHandler(Base):
   """
@@ -17,10 +25,13 @@ class ValuedParamHandler(Base):
     evaluations, etc).
   """
   # NOTE: the inputSpec is defined in the ValuedParams Factory module.
-  def __init__(self, name):
+  def __init__(self, name, vp=None, multiplier=None, custom_input=None):
     """
       Constructor.
       @ In, name, str, name of this valued param
+      @ In, vp, ValuedParams.ValuedParam, optional, where the value comes from; may be set later
+      @ In, multiplier, float, optional, scales every evaluated value; None for no scaling
+      @ In, custom_input, list, optional, XML elements passed to custom evaluations (<AdditionalInfo>)
       @ Out, None
     """
     super().__init__()
@@ -30,6 +41,8 @@ class ValuedParamHandler(Base):
     self._growth_val = None    # used to grow the value year-by-year
     self._growth_mode = None   # mode for growth (e.g. exponenetial, linear)
     self._custom_input = None  # additional info from input to pass through
+    if vp is not None:
+      self.set_vp(vp, multiplier=multiplier, custom_input=custom_input)
 
   def __repr__(self):
     """
@@ -49,45 +62,39 @@ class ValuedParamHandler(Base):
     """
     return self._vp.type
 
-  def read(self, comp_name: str, spec: InputData.ParameterInput, mode: str, alias_dict=None):
+  def set_vp(self, vp, multiplier=None, custom_input=None):
+    """
+      Sets where the value comes from
+      @ In, vp, ValuedParams.ValuedParam, the value source
+      @ In, multiplier, float, optional, scales every evaluated value; None for no scaling
+      @ In, custom_input, list, optional, XML elements passed to custom evaluations (<AdditionalInfo>)
+      @ Out, None
+    """
+    self._vp = vp
+    self._multiplier = multiplier
+    self._custom_input = custom_input
+
+  def get_signals(self):
+    """
+      Provides the variables needed to evaluate the value at run time
+      @ In, None
+      @ Out, signals, list, variable names
+    """
+    return self._vp.get_signals()
+
+  def read(self, comp_name, spec, mode, alias_dict=None):
     """
       Used to read valued param from XML input
       @ In, comp_name, str, name of component that this valued param will be attached to; only used for print messages
-      @ In, spec, InputData params, input specifications
-      @ In, mode, type of simulation calculation
-      @ In, alias_dict, dict, optional, aliases to use for variable naming
+      @ In, spec, ParsedNode, parsed value node (e.g. <capacity>); RAVEN's parsed nodes also work
+      @ In, mode, str, unused
+      @ In, alias_dict, dict, optional, unused
       @ Out, signal, list, signals needed to evaluate this ValuedParam at runtime
     """
-    # aliases get used to convert variable names, notably for the cashflow's "capacity"
-    if alias_dict is None:
-      alias_dict = {}
-    # instantiate the requested ValuedParam
-    found = False
-    knownVPs = VPFactory.knownTypes()
-    for sub in spec.subparts:
-      # ValuedParam
-      if sub.getName() in knownVPs:
-        # check against multiple source specifications
-        if found:
-          self.raiseAnError(IOError, 'Only one ValuedParam type can be used per node; received ' +
-                            f'multiple for comp "{comp_name}" node <{spec.getName()}>!')
-        self._vp = VPFactory.returnInstance(sub.getName())
-        signal = self._vp.read(comp_name, sub, mode, alias_dict=alias_dict)
-        found = True
-      ## other addons
-      # multiplier
-      elif sub.getName() == 'multiplier':
-        self._multiplier = sub.value
-      # growth # TODO this doesn't appear to be implemented currently
-      # elif sub.getName() == 'growth':
-      #   self._growth_val = sub.value
-      #   self._growth_mode = sub.parameterValues['mode']
-      elif sub.getName() == 'AdditionalInfo':
-        self._custom_input = sub.additionalInput
-    if not found:
-      self.raiseAnError(IOError, f'Component "{comp_name}" node <{spec.getName()}> expected a ValuedParam ' +
-                       f'to define its value source, but none was found! Options include: {knownVPs}')
-    return signal
+    # mode and alias_dict were never used
+    from HERON.src.input_builders.valued_params import build_value # pylint: disable=import-outside-toplevel
+    build_value(self, spec, comp_name)
+    return self.get_signals()
 
   def crosscheck(self, interaction):
     """

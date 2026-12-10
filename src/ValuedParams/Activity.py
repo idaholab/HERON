@@ -7,7 +7,8 @@
   a wide variety of different sources.
 """
 from .ValuedParam import ValuedParam
-from ravenframework.utils import InputData, InputTypes
+from HERON.src.input_spec.raven_compat import to_raven
+from HERON.src.input_spec.valued_params import ACTIVITY
 
 # class for values based on dispatch activity
 class Activity(ValuedParam):
@@ -22,47 +23,20 @@ class Activity(ValuedParam):
       @ In, None
       @ Out, spec, InputData, value-based spec
     """
-    spec = InputData.parameterInputFactory('activity', contentType=InputTypes.StringType,
-        descr=r"""indicates that this value will be taken from the dispatched activity of this component.
-              The value of this node should be the name of a resource that this component
-              either produces or consumes. Note the sign of the activity by default will be negative
-              for consumed resources and positive for produced resources.""")
-    spec.addParam('tracking', param_type=InputTypes.StringType, required=False,
-        descr=r"""Some kinds of components have multiple tracking variables. This attribute specifies
-               which tracking variable is desired. Options are only "production" for Production and Demand
-               units, and [level, charge, discharge] for Storage units. Default is the first entry listed.""")
-    return spec
+    return to_raven(ACTIVITY)
 
-  def __init__(self):
+  def __init__(self, resource=None, tracking=None):
     """
       Constructor.
-      @ In, None
+      @ In, resource, str, optional, name of the resource whose activity gives the value
+      @ In, tracking, str, optional, tracking variable of the component; None for its first one
       @ Out, None
     """
     super().__init__()
     self._source_kind = 'activity'
     self._var_name = None # name of the variable within the synth hist
-    self._resource = None # name of the resource whose activity should be used
-    self._tracking_var = None # specific tracking variable for the component
-
-  def read(self, comp_name, spec, mode, alias_dict=None):
-    """
-      Used to read valued param from XML input
-      @ In, comp_name, str, name of component that this valued param will be attached to; only used for print messages
-      @ In, spec, InputData params, input specifications
-      @ In, mode, type of simulation calculation
-      @ In, alias_dict, dict, optional, aliases to use for variable naming
-      @ Out, needs, list, signals needed to evaluate this ValuedParam at runtime
-    """
-    super().read(comp_name, spec, mode, alias_dict=None)
-    subvar = spec.parameterValues.get('tracking', None)
-    self._tracking_var = subvar # NOTE this gets fixed up in the crosscheck
-    # aliases get used to convert variable names, notably for the cashflow's "capacity"
-    if alias_dict is None:
-      alias_dict = {}
-    self._resource = spec.value
-    # FIXME how to confirm this component actually produces/consumes/stores this resource??
-    return []
+    self._resource = resource # name of the resource whose activity should be used
+    self._tracking_var = tracking # specific tracking variable for the component; fixed up in crosscheck
 
   def crosscheck(self, interaction):
     """

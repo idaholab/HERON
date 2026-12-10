@@ -44,7 +44,7 @@ data generator of that name, and the case is initialized). The same objects can 
 constructed in Python and then linked in the same way, without writing an input file. The constructor
 arguments follow the input nodes; each constructor's docstring lists them. For example, a demand
 taken from a \xmlNode{Function} data generator, with one cash flow:
-\begin{lstlisting}[language=Python,basicstyle=\footnotesize]
+\begin{lstlisting}[language=Python,basicstyle=\ttfamily\footnotesize,columns=fixed,keepspaces=true,showstringspaces=false,keywordstyle=\bfseries\color{deepblue},stringstyle=\color{deepgreen},commentstyle=\itshape\color{gray},breaklines=true]
 from HERON.src import input_loader
 from HERON.src.Cases import Case
 from HERON.src.Components import Component, Demand
@@ -62,17 +62,23 @@ capacity = value('_capacity', 'Function', source='funcs', method='demand')
 load = Component('load', Demand(resource='electricity', dispatch='fixed',
                                 capacity=capacity, comp_name='load'))
 sales = CashFlow(load, name='sales', cf_type='repeating', taxable=True,
-                 inflation='none', driver=value('_driver', 'fixed_value', value=1.0),
+                 inflation='none',
+                 driver=value('_driver', 'fixed_value', value=1.0),
                  alpha=value('_alpha', 'fixed_value', value=-5.0))
 load.set_economics(CashFlowGroup(load, lifetime=20, cash_flows=[sales]))
 funcs = Function('funcs', 'functions.py', loc=run_dir)
-case = Case(run_dir, name='study', mode='sweep', time_discretization=(0.0, 10.0, 10),
+case = Case(run_dir, name='study', mode='sweep',
+            time_discretization=(0.0, 10.0, 10),
             global_econ={'ProjectTime': 30.0, 'DiscountRate': 0.08},
-            econ_metrics=['NPV'], dispatcher=Custom(location='my_dispatch.py'))
+            econ_metrics=['NPV'],
+            dispatcher=Custom(location='my_dispatch.py'))
 case.finalize()  # checks the case, as reading a <Case> node does
 input_loader.link(case, [load], [funcs])
 \end{lstlisting}
 The objects are then used as those read from an input file are, for example with
-\texttt{case.write\_workflows([load], [funcs], run\_dir)}. Writing and running the workflows
+\begin{lstlisting}[language=Python,basicstyle=\ttfamily\footnotesize,columns=fixed,keepspaces=true]
+case.write_workflows([load], [funcs], run_dir)
+\end{lstlisting}
+Writing and running the workflows
 needs RAVEN. Constructing and linking the objects does not, unless a data generator needs it
 (e.g. \xmlNode{ROM}).

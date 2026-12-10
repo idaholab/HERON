@@ -24,14 +24,15 @@ python -c "import HERON, os; print(os.path.dirname(HERON.__file__))"
 
 | Question | Source |
 |----------|--------|
-| What a `<Case>` node accepts, defaults, and metric/statistic names | `src/Cases.py` (`get_input_specs`, `stats_metrics_meta`, `economic_metrics_meta`) |
-| What a component, producer, storage, or demand accepts | `src/Components.py` |
-| Cash flow rules | `src/Economics.py`, `src/CashFlowUser.py` |
-| ValuedParam types and where they are allowed | `src/ValuedParams/`, `src/ValuedParamHandler.py` |
-| Transfer functions | `src/TransferFuncs/` |
+| What a `<Case>` node accepts, defaults, and metric/statistic names | `src/input_spec/case.py` (declarations), `src/metrics.py` (metric and statistic names), `src/Cases.py` (constructor defaults, `finalize` checks) |
+| What a component, producer, storage, or demand accepts | `src/input_spec/components.py` (declarations), `src/Components.py` (constructors and checks) |
+| Cash flow rules | `src/input_spec/economics.py`, `src/Economics.py`, `src/input_builders/economics.py` |
+| ValuedParam types and where they are allowed | `src/input_spec/valued_params.py` (`ALLOWED`), `src/ValuedParams/`, `src/ValuedParamHandler.py` |
+| Transfer functions | `src/input_spec/transfer_funcs.py`, `src/TransferFuncs/` |
 | What a data generator (`<ARMA>`, `<CSV>`, `<Function>`, `<ROM>`) accepts | `src/input_spec/data_generators.py` |
 | What a `<TestInfo>` block accepts | `src/input_spec/test_info.py` |
-| Data generators, path resolution, ARMA/CSV checks | `src/Placeholders.py`, `src/input_loader.py` |
+| Data generators, path resolution, ARMA/CSV checks | `src/Placeholders.py` (`resolve_source`), `src/input_builders/data_generators.py` |
+| How an input file is read: parse, build, link (data source lookup, duplicate variables) | `src/input_loader.py` (`parse_sections`, `build`, `link`, `link_sources`), `src/input_spec/root.py`, `src/input_builders/` |
 | Time structure of a ROM or CSV (`heron inspect`) | `src/inspect_data.py`, `src/_utils.py` (`get_synthhist_structure`, `sample_synthhist`, `get_csv_structure`) |
 | Which RAVEN workflow gets written and why | `templates/template_driver.py` |
 | What the generated workflows contain | `templates/*.py`, `templates/xml/` |

@@ -19,4 +19,8 @@
     type = Unittest
     input = 'test_case.py'
   [../]
+  [./root_and_loader]
+    type = Unittest
+    input = 'test_root_and_loader.py'
+  [../]
 []

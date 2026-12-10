@@ -46,5 +46,15 @@ def build_data_generator(xml: ET.Element, loc: str, messageHandler: Any = None) 
   cls = CLASSES.get(xml.tag)
   if cls is None:
     raise IOError(f'Unrecognized DataGenerator: {xml.tag}')
-  parsed = cls.get_input_specs().parse(xml)
+  return build_parsed_data_generator(cls.get_input_specs().parse(xml), loc, messageHandler)
+
+def build_parsed_data_generator(parsed: ParsedNode, loc: str, messageHandler: Any = None) -> Any:
+  """
+    Constructs a data source from its parsed input, which finds and loads the source file.
+    @ In, parsed, ParsedNode, parsed <DataGenerators> child (e.g. <CSV>)
+    @ In, loc, str, directory of the HERON input file; relative sources are found from here
+    @ In, messageHandler, object, optional, message backend for the data source
+    @ Out, source, Placeholders.Placeholder, the constructed data source
+  """
+  cls = CLASSES[parsed.getName()]
   return cls(loc=loc, messageHandler=messageHandler, **data_generator_kwargs(parsed))

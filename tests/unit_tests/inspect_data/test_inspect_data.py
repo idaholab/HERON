@@ -1,7 +1,7 @@
 # Copyright 2020, Battelle Energy Alliance, LLC
 # ALL RIGHTS RESERVED
 """
-  Unit tests for inspecting time series data sources (heron --inspect-data)
+  Unit tests for inspecting time series data sources (heron inspect)
 """
 
 import sys

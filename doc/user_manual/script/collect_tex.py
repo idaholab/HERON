@@ -12,16 +12,15 @@ build_path = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file
 src_path = os.path.abspath(os.path.join(build_path, '..', 'src'))
 
 sys.path.append(heron_path)
-from HERON.src import Cases, Components, Placeholders
-from HERON.src.input_spec import Node
+# only the input specifications are needed, so the manual is built without RAVEN
+from HERON.src.input_spec import case, components, data_generators, distributions, test_info
 from HERON.src.input_spec.latex import node_latex
-from HERON.src.input_spec import test_info
-from HERON.src.ValuedParams import distributions
-from HERON.src.ValuedParams.RandomVariable import MANUAL_LABEL as uncertainty_label
+from HERON.src.input_spec.distributions import MANUAL_LABEL as uncertainty_label
 
-specs_to_load = {'Cases': ['Case'],
-                 'Components': ['Component'],
-                 'Placeholders': ['ARMA', 'Function'],
+# manual section (file name) -> the input specifications it documents
+specs_to_load = {'Cases': [case.CASE],
+                 'Components': [components.COMPONENT],
+                 'Placeholders': [data_generators.ARMA, data_generators.FUNCTION],
 }
 
 # sections written by their own functions below, in the order they appear after specs_to_load
@@ -41,10 +40,9 @@ def read(texname):
 
 def create(module, contents):
   """
-    A function to create the .tex file by
-    enquiring the methods in raven.
-    @ In, module, str, name of module to get specs from
-    @ In, contents, list(str), list of objects to inquire
+    A function to create the .tex file for one manual section
+    @ In, module, str, name of the section (and of its .tex file)
+    @ In, contents, list(Node), input specifications documented in the section
     @ Out, None
   """
   out_name = f'{module}.tex'
@@ -57,14 +55,8 @@ def create(module, contents):
   to_write = f'\\section{{{module}}}'
   to_write += intro
   to_write += '\n' * 2
-  mod = getattr(sys.modules[__name__], module)
-  for entry in contents:
-    spec = getattr(mod, entry).get_input_specs()
-    if isinstance(spec, Node):
-      tex = node_latex(spec)
-    else:
-      tex = spec().generateLatex() # RAVEN InputData spec, for inputs not yet declared in HERON
-    to_write += tex + '\n' * 2
+  for spec in contents:
+    to_write += node_latex(spec) + '\n' * 2
   with open(os.path.join(build_path, out_name), 'w') as f:
     f.writelines(to_write)
 
@@ -81,7 +73,7 @@ def create_uncertainty():
   to_write += 'The \\xmlNode{uncertainty} node recognizes the following distributions:\n'
   to_write += '\\begin{itemize}\n'
   for dist in distributions.SUPPORTED:
-    to_write += distributions.make_spec(dist).generateLatex(recDepth=1) + '\n'
+    to_write += node_latex(dist, depth=1) + '\n'
   to_write += '\\end{itemize}\n'
   with open(os.path.join(build_path, 'Uncertainty.tex'), 'w') as f:
     f.writelines(to_write)

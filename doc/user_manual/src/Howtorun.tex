@@ -31,7 +31,7 @@ The time discretization in the \xmlNode{Case} node must match the time series us
 \xmlNode{DataGenerators} exactly. To see the structure of a serialized synthetic history ROM or a
 static history CSV before writing the HERON input, run:
 \begin{lstlisting}
-  /path/to/HERON/heron --inspect-data my_arma.pk
+  /path/to/HERON/heron inspect my_arma.pk
 \end{lstlisting}
 This reports the signal names, the time and year variable names, the years covered, and the time
 axis (number of steps, first and last values, and interval). For a clustered ROM, the time axis

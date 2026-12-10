@@ -83,8 +83,12 @@ surrounding code.
   run with `python -O`, which strips assertions, so never use them to
   validate input.
 - Write text files (CSV, XML) with `\n` newlines, not `os.linesep`.
-- New input nodes are declared through RAVEN's `InputData` specs
-  (`get_input_specs`), with descriptions, so they appear in the user manual.
+- New input nodes are declared in HERON's own input specifications in
+  `src/input_spec/` (`Node`/`Attr`), with descriptions and literal
+  defaults, so they appear in the user manual and `heron --definition`. Do
+  not use RAVEN's `InputData`/`InputTypes`. The objects are built from the
+  parsed input by `src/input_builders/`; a literal default goes both in the
+  spec's `default=` and in the constructor signature (unit tests compare them).
 - No Python 2 compatibility code (`__future__` imports, etc.).
 
 ## Development environment and testing

@@ -29,9 +29,11 @@ update_python_path ()
     fi
 }
 
-update_python_path
 export PATH=$INSTALL_DIR/bin:$PATH
 
+# PYTHONPATH is only changed when coverage is built from source below. Exporting the RAVEN
+# environment's site-packages also exposes them to the base conda's Python (e.g. when run_tests
+# calls "conda env list"), which can fail if the two Python versions differ.
 if which coverage
 then
     echo coverage already available, skipping building it.
@@ -49,6 +51,5 @@ else
     tar -xvzf coverage-7.5.4.tar.gz
     cd coverage-7.5.4
     (unset CC CXX; $PYTHON_CMD setup.py install --prefix=$INSTALL_DIR)
+    update_python_path
 fi
-
-update_python_path
